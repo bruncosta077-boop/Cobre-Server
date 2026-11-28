@@ -1,5 +1,10 @@
 # Histórico de versões — Cobre Server
 
+## 1.5.1 — aprovação guiada pelo Desktop
+
+- As instruções agora mostram o caminho correto: Desktop → Conexões → Aprovar pedidos → Conta Cobre → Permitir.
+- O painel reforça que o Server coordena a autorização e não retransmite mídia.
+
 ## 1.5.0 — conexões em um só lugar
 
 - Conexões saiu de Mais opções e agora tem entrada própria na navegação principal.
