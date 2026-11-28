@@ -408,7 +408,9 @@ test('painel local serve logo e bloqueia origens e hosts externos', async () => 
     const settings = await (await fetch(`${panelBase}/`)).text();
     assert.match(settings, /backup-export/);
     assert.match(settings, /backup-restore/);
-    assert.match(settings, /page-access/);
+    assert.match(settings, /page-connections/);
+    assert.doesNotMatch(settings, /page-access/);
+    assert.match(settings, /Endereço do Cobre Server/);
     const dashboardScript = await (await fetch(`${panelBase}/app.js`)).text();
     assert.match(dashboardScript, /exportBackup/);
     assert.match(dashboardScript, /restoreBackup/);

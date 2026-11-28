@@ -1,5 +1,11 @@
 # Histórico de versões — Cobre Server
 
+## 1.5.0 — conexões em um só lugar
+
+- Conexões saiu de Mais opções e agora tem entrada própria na navegação principal.
+- A página reúne endereço copiável do Server, passos de configuração, pedidos de acesso, permissões e estado de rede/áudio.
+- O endereço Tailscale na porta 8080 aparece no mesmo fluxo usado para orientar a conexão com Mobile e Desktop.
+
 ## 1.4.0 — acesso pelo Tailscale
 
 - API aceita conexões de origem Tailscale dentro da faixa 100.64.0.0/10 além da rede local.
