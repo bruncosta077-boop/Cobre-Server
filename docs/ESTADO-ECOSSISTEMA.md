@@ -7,7 +7,7 @@ Atualizado em 2026-11-29. As versões publicadas e as verificações locais fica
 | [Cobre Desktop](https://github.com/bruncosta077-boop/Cobre/releases) | 3.19.4 | Biblioteca e origem do áudio; mostra a faixa atual dos outros aparelhos conectados. | 28 testes; instalador, ZIP portátil e pacotes de atualização Windows compilados. |
 | [Cobre Mobile](https://github.com/bruncosta077-boop/Cobre-Mobile/releases) | 0.48.2-rc.1 | Reproduz o stream diretamente do Desktop e publica a faixa atual no Cobre ID. | 27 testes, lint e APK compilados; versão RC. |
 | [Cobre Server](https://github.com/bruncosta077-boop/Cobre-Server/releases) | 1.5.2 | Cobre ID, autorização e presença; guarda metadados limitados da faixa e não retransmite mídia. | 39 testes; instalador e ZIP Windows compilados. |
-| [Cobre TV](https://github.com/bruncosta077-boop/Cobre-TV/releases) | 0.15.0-rc.1 | Reproduz diretamente do Desktop e compartilha faixa/estado de reprodução. | 28 testes, lint e APK compilados; instalação física após publicação a pedido do usuário. |
+| [Cobre TV](https://github.com/bruncosta077-boop/Cobre-TV/releases) | 0.15.0-rc.1 | Reproduz diretamente do Desktop e compartilha faixa/estado de reprodução. | 28 testes, lint e APK compilados; instalado na TV e conferido como `versionCode 19`. |
 
 ## Limites conhecidos desta etapa
 
