@@ -1,5 +1,12 @@
 # Histórico de versões — Cobre Server
 
+## 1.5.2 — faixa atual compartilhada entre aparelhos
+
+- A presença pode incluir título, artista, álbum e estado de reprodução, com limites de tamanho e posição. O Server guarda esses metadados somente na conta Cobre ID proprietária do aparelho.
+- Não aceita caminhos, tokens ou conteúdo de mídia nesse estado. Ao ficar offline, o aparelho deixa de expor a faixa atual na lista de dispositivos.
+- A lista `/v1/devices` mantém os metadados adicionais opcionais e compatíveis com clientes antigos.
+- Validação local: 39 testes passaram; instalador NSIS e ZIP Windows x64 compilados.
+
 ## 1.5.1 — aprovação guiada pelo Desktop
 
 - As instruções agora mostram o caminho correto: Desktop → Conexões → Aprovar pedidos → Conta Cobre → Permitir.

@@ -137,15 +137,16 @@ test('presença: online logo após heartbeat, offline depois da janela', async (
   const pc = await call('POST', '/v1/login', { email: 'ana@exemplo.com', password: 'senha-forte-1', device: PC });
   const lg = await call('POST', '/v1/login', { email: 'ana@exemplo.com', password: 'senha-forte-1', device: { name: 'Leitor', type: 'mobile' } });
   const measurementSentAt = Date.now();
-  await call('POST', '/v1/presence', { meta: { platform: 'Android', appVersion: '0.7.0', catalogResponseMs: 132, streamLatencyMs: 54, streamBytesPerSecond: 2_000_000, streamAgeMs: 750, password: 'must-not-be-stored', localPath: 'C:\\Music' } }, pc.body.accessToken);
+  await call('POST', '/v1/presence', { meta: { platform: 'Android', appVersion: '0.7.0', catalogResponseMs: 132, streamLatencyMs: 54, streamBytesPerSecond: 2_000_000, streamAgeMs: 750, password: 'must-not-be-stored', localPath: 'C:\\Music', nowPlaying: { title: 'Traveler in Time', artist: 'Blind Guardian', album: 'Tales from the Twilight World', playing: true, positionSeconds: 63, durationSeconds: 361, path: 'C:\\Music\\secret.flac', token: 'secret' } } }, pc.body.accessToken);
   let l = await call('GET', '/v1/devices', null, lg.body.accessToken);
   const me = l.body.devices.find((d) => d.id === pc.body.device.id);
   assert.equal(me.online, true); assert.equal(me.meta.appVersion, '0.7.0');
   assert.equal(me.meta.catalogResponseMs, 132); assert.equal(me.meta.streamBytesPerSecond, 2_000_000);
   assert.equal(me.meta.streamLatencyMs, 54);
+  assert.deepEqual(me.meta.nowPlaying, { title: 'Traveler in Time', artist: 'Blind Guardian', album: 'Tales from the Twilight World', playing: true, positionSeconds: 63, durationSeconds: 361 });
   assert.ok(me.meta.streamMeasuredAt >= measurementSentAt - 1_000 && me.meta.streamMeasuredAt <= Date.now());
   assert.equal(me.meta.streamAgeMs, undefined);
-  assert.equal(me.meta.password, undefined); assert.equal(me.meta.localPath, undefined);
+  assert.equal(me.meta.password, undefined); assert.equal(me.meta.localPath, undefined); assert.equal(me.meta.nowPlaying.path, undefined); assert.equal(me.meta.nowPlaying.token, undefined);
   await call('POST', '/v1/presence', { meta: { streamLatencyMs: 40, streamBytesPerSecond: 1_000_000, streamAgeMs: 120_001 } }, lg.body.accessToken);
   l = await call('GET', '/v1/devices', null, pc.body.accessToken);
   const staleSample = l.body.devices.find((d) => d.id === lg.body.device.id);
@@ -153,6 +154,7 @@ test('presença: online logo após heartbeat, offline depois da janela', async (
   await new Promise((ok) => setTimeout(ok, 1700));
   l = await call('GET', '/v1/devices', null, lg.body.accessToken);
   assert.equal(l.body.devices.find((d) => d.id === pc.body.device.id).online, false);
+  assert.equal(l.body.devices.find((d) => d.id === pc.body.device.id).meta.nowPlaying, undefined);
 });
 
 test('acesso ao Desktop é aprovado pelo host, limitado, listável e revogável', async () => {

@@ -244,6 +244,16 @@ function createServer(opts = {}) {
       if (validAge) out.streamMeasuredAt = now() - (hasAge ? source.streamAgeMs : 0);
     }
     if (typeof source.desktopHostActive === 'boolean') out.desktopHostActive = source.desktopHostActive;
+    const track = source.nowPlaying && typeof source.nowPlaying === 'object' && !Array.isArray(source.nowPlaying) ? source.nowPlaying : null;
+    if (track) {
+      const title = str(track.title, 160), artist = str(track.artist, 160);
+      if (title && artist) {
+        const album = str(track.album, 160);
+        const durationSeconds = Number.isSafeInteger(track.durationSeconds) && track.durationSeconds >= 0 && track.durationSeconds <= 86_400 ? track.durationSeconds : 0;
+        const positionSeconds = Number.isSafeInteger(track.positionSeconds) && track.positionSeconds >= 0 && track.positionSeconds <= (durationSeconds || 86_400) ? track.positionSeconds : 0;
+        out.nowPlaying = { title, artist, ...(album ? { album } : {}), playing: track.playing === true, positionSeconds, durationSeconds };
+      }
+    }
     return out;
   };
   setInterval(() => { for (const [k, e] of fails) if (e.reset < now()) fails.delete(k); for (const [k, t] of deviceStarts) if (t < now() - 15 * 60_000) deviceStarts.delete(k); for (const [k, t] of hostAccessStarts) if (t < now() - 60_000) hostAccessStarts.delete(k); q.purge.run(now()); db.prepare('DELETE FROM device_codes WHERE expires < ?').run(now()); q.purgeHostRequests.run(now()); q.purgeHostGrants.run(now()); }, 600_000).unref();
@@ -290,7 +300,9 @@ function createServer(opts = {}) {
   };
   const view = (d, cur) => {
     let meta = {}; try { meta = JSON.parse(d.meta); } catch {}
-    return { id: d.id, name: d.name, type: d.type, online: d.last_seen > now() - cfg.onlineWindow, lastSeen: d.last_seen || null, current: d.id === cur, meta };
+    const online = d.last_seen > now() - cfg.onlineWindow;
+    if (!online) delete meta.nowPlaying;
+    return { id: d.id, name: d.name, type: d.type, online, lastSeen: d.last_seen || null, current: d.id === cur, meta };
   };
   const CODE_TTL = 10 * 60_000, CODE_INTERVAL = 5;
   const USER_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

@@ -1,5 +1,10 @@
 # Registro de trabalho — Ecossistema Cobre
 
+## 2026-11-29 — Cobre Server 1.5.2: presença de reprodução entre aparelhos
+
+- A API de presença aceita somente os metadados permitidos da faixa atual, com limites de tamanho e estado. Dispositivos offline deixam de mostrar a faixa.
+- Validação: 39 testes e pacotes Windows x64 (instalador e ZIP) concluídos. Publicação feita junto da leva coordenada do Cobre TV 0.15.0-rc.1.
+
 ## 2026-11-22 — exclusão de conta Cobre ID
 
 - Server 1.3.0: adicionada exclusão autenticada que exige a senha atual, aplica limite de tentativas e remove a conta numa transação. As relações SQLite em cascata revogam imediatamente sessões, dispositivos, códigos, solicitações e permissões.
