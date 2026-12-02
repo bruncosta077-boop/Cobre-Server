@@ -1,5 +1,14 @@
 # Histórico de versões — Cobre Server
 
+## 1.6.0 — central de conexões
+
+- Nova Central com aparelhos, faixa atual, endereços local/VPN e permissões em uma tela.
+- Pedidos abrem a seção de acessos automaticamente. Configurações, contas e novidades mantêm acesso pela lateral.
+- Consultas do painel têm limite de dez segundos, evitam sobreposição e pausam com a janela oculta.
+- O painel exibe somente metadados sanitizados da faixa para aparelhos online. Presença e endereço disponível não comprovam transmissão.
+- Dependências de empacotamento cross-spawn e tar atualizadas após auditoria.
+- Conferidos 39 testes e navegação pelas seis páginas no Electron com dados de demonstração.
+
 ## 1.5.2 — faixa atual compartilhada entre aparelhos
 
 - A presença pode incluir título, artista, álbum e estado de reprodução, com limites de tamanho e posição. O Server guarda esses metadados somente na conta Cobre ID proprietária do aparelho.

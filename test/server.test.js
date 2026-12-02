@@ -143,6 +143,10 @@ test('presença: online logo após heartbeat, offline depois da janela', async (
   assert.equal(me.online, true); assert.equal(me.meta.appVersion, '0.7.0');
   assert.equal(me.meta.catalogResponseMs, 132); assert.equal(me.meta.streamBytesPerSecond, 2_000_000);
   assert.equal(me.meta.streamLatencyMs, 54);
+  const panelDevice = srv.dashboardSnapshot().devices.find(d => d.id === pc.body.device.id);
+  assert.equal(panelDevice.nowPlaying.title, "Traveler in Time");
+  assert.equal(Object.hasOwn(panelDevice.nowPlaying, "path"), false);
+  assert.equal(Object.hasOwn(panelDevice.nowPlaying, "token"), false);
   assert.deepEqual(me.meta.nowPlaying, { title: 'Traveler in Time', artist: 'Blind Guardian', album: 'Tales from the Twilight World', playing: true, positionSeconds: 63, durationSeconds: 361 });
   assert.ok(me.meta.streamMeasuredAt >= measurementSentAt - 1_000 && me.meta.streamMeasuredAt <= Date.now());
   assert.equal(me.meta.streamAgeMs, undefined);

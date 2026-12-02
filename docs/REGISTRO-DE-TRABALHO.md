@@ -235,3 +235,13 @@ Arquivo vivo para registrar o que existe, o que mudou, verificações e trabalho
 - Mobile 0.13.1: erros de conexão agora trazem instruções em português para verificar se o Server está aberto, a rede Wi-Fi, o endereço e o firewall. Build e publicação assinada concluíram pelo workflow oficial com JDK 17. Release: [Cobre Mobile 0.13.1](https://github.com/bruncosta077-boop/Cobre-Mobile/releases/tag/mobile-v0.13.1). APK SHA-256 `a4171a205c47bbfd6ae1cec023ea27220ac4e7edb85d1d23dfcdc38565966487`.
 - Validação pendente que exige o aparelho físico: instalar/atualizar Mobile 0.13.1, confirmar que o Server 1.0.0 continua em execução na bandeja e testar login, lista da biblioteca Desktop e reprodução pela LAN. O Cobre Server faz identidade, autorização e presença; o áudio segue diretamente do Desktop ao Mobile, não através do Server. HTTP em LAN privada permanece uma limitação de transporte; não foi anunciado como criptografia ponta a ponta.
 - Checagem final da sessão: a API local estava sem processo ativo (`127.0.0.1:8080` recusou a conexão). A tentativa de iniciar o app pelo ambiente Codex foi bloqueada; portanto, não foi possível deixar o Server aberto para o próximo teste do telefone. Isso não contradiz o smoke test isolado do pacote 1.0.0, mas significa que o computador precisa abrir o Cobre Server manualmente antes de tentar conectar.
+
+## 1.6.0 — central de conexões
+
+- Nova Central com aparelhos, faixa atual, endereços local/VPN e permissões em uma tela.
+- Pedidos abrem a seção de acessos automaticamente. Configurações, contas e novidades mantêm acesso pela lateral.
+- Consultas do painel têm limite de dez segundos, evitam sobreposição e pausam com a janela oculta.
+- O painel exibe somente metadados sanitizados da faixa para aparelhos online. Presença e endereço disponível não comprovam transmissão.
+- Dependências de empacotamento cross-spawn e tar atualizadas após auditoria.
+- Conferidos 39 testes e navegação pelas seis páginas no Electron com dados de demonstração.
+

@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 const formatter = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const typeNames = { desktop: 'Desktop', mobile: 'Mobile', tv: 'Google TV / Android TV' };
 let snapshot = null;
+let refreshing = false;
 let activeFilter = 'all';
 
 function relativeTime(timestamp) {
@@ -134,7 +135,8 @@ function renderAccessRequests(requests) {
 }
 
 function showPage(name) {
-  const labels = { overview: 'Visão geral', accounts: 'Contas Cobre ID', devices: 'Dispositivos', connections: 'Conexões', settings: 'Configurações', releases: 'Notas da versão' };
+  if (name === 'connections') name = 'overview';
+  const labels = { overview: 'Central', accounts: 'Contas Cobre ID', devices: 'Dispositivos', connections: 'Conexões', settings: 'Configurações', releases: 'Notas da versão' };
   if (!labels[name]) return;
   document.querySelectorAll('.page').forEach((page) => page.classList.toggle('active', page.id === `page-${name}`));
   document.querySelectorAll('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.page === name));
@@ -143,11 +145,13 @@ function showPage(name) {
 }
 
 async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
   const button = $('refresh');
   if (button) button.disabled = true;
   const started = performance.now();
   try {
-    const response = await fetch('/api/status', { cache: 'no-store' });
+    const response = await fetch('/api/status', { cache: 'no-store', signal: AbortSignal.timeout(10_000) });
     if (!response.ok) throw new Error('Serviço sem resposta');
     snapshot = await response.json();
     const online = snapshot.devices.filter((device) => device.online).length;
@@ -164,7 +168,7 @@ async function refresh() {
     $('identity-online').textContent = online;
     $('nav-online').textContent = online;
     const pendingRequests = snapshot.pendingAccessRequests || [];
-    $('nav-requests').textContent = pendingRequests.length;
+    renderCentral(snapshot);
     $('latency').textContent = elapsed;
     $('last-update').textContent = `Atualizado às ${formatter.format(new Date())}`;
     const apiProtocol = snapshot.secureTransport ? 'https' : 'http';
@@ -181,7 +185,7 @@ async function refresh() {
     addressSelect.replaceChildren();
     const usableAddresses = apiAddresses.filter((address) => !address.includes('169.254.'));
     for (const address of usableAddresses) {
-      const option = document.createElement('option'); option.value = address; option.textContent = address; addressSelect.append(option);
+      const option = document.createElement('option'); option.value = address; option.textContent = (/\/\/100\.(6[4-9]|[78]\d|9\d|1[01]\d|12[0-7])\./.test(address) ? 'VPN · ' : 'Local · ') + address; addressSelect.append(option);
     }
     if (!usableAddresses.length) {
       const option = document.createElement('option'); option.value = ''; option.textContent = 'Nenhum endereço de rede encontrado'; addressSelect.append(option);
@@ -256,14 +260,18 @@ async function refresh() {
     renderAccessGrants(snapshot.accessGrants);
     renderAccessRequests(pendingRequests);
   } catch {
+    $('central-health').textContent = 'Serviço sem resposta · tente atualizar';
+    document.body.dataset.service = 'offline';
     $('service-label').textContent = 'Serviço indisponível';
     $('side-service').textContent = 'Sem conexão';
     $('api-status').textContent = 'Indisponível';
   } finally {
+    refreshing = false;
     if (button) button.disabled = false;
   }
 }
 
+organizeCentral();
 document.querySelectorAll('.nav-item').forEach((item) => item.addEventListener('click', () => showPage(item.dataset.page)));
 document.querySelectorAll('[data-go]').forEach((item) => item.addEventListener('click', () => showPage(item.dataset.go)));
 document.querySelectorAll('.filter').forEach((item) => item.addEventListener('click', () => {
@@ -489,4 +497,68 @@ $('account-form').addEventListener('submit', async (event) => {
   }
 });
 refresh();
-window.setInterval(refresh, 15_000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+window.setInterval(() => { if (!document.hidden) refresh(); }, 15_000);
+
+function organizeCentral() {
+  const central = $('page-overview');
+  $('central-address').append(document.querySelector('.server-address'));
+  const pairing = $('pairing-summary');
+  $('central-address').append(pairing);
+  const connections = $('page-connections');
+  connections.querySelectorAll('.access-callout,.access-steps,.page-heading').forEach(node => node.remove());
+  $('central-access').append(...connections.children);
+  const details = document.createElement('details'); details.className = 'central-details';
+  const summary = document.createElement('summary'); summary.textContent = 'Diagnóstico e atividade';
+  details.append(summary);
+  central.querySelectorAll(':scope > .page-heading,:scope > .metrics,:scope > .overview-grid,:scope > .stream-panel').forEach(node => details.append(node));
+  central.append(details);
+}
+function renderCentral(state) {
+  document.body.dataset.service = 'online';
+  const online = state.devices.filter(d => d.online);
+  const pending = (state.pendingAccessRequests || []).length;
+  $('central-health').textContent = pending ? pending + ' pedido(s) de acesso' : online.length + ' aparelho(s) online';
+  $('pending-count').textContent = pending ? '· ' + pending + ' pendente(s)' : '';
+  if (pending) $('central-permissions').open = true;
+  const routes = $('network-routes'); routes.replaceChildren();
+  const isVpn = ip => /^100\.(6[4-9]|[78]\d|9\d|1[01]\d|12[0-7])\./.test(ip);
+  const local = (state.lanAddresses || []).filter(ip => !isVpn(ip) && !ip.startsWith('169.254.'));
+  const vpn = (state.lanAddresses || []).filter(isVpn);
+  for (const [title,note,available] of [
+    ['Na mesma rede','Aparelhos no mesmo Wi-Fi ou cabo.',local.length>0],
+    ['Fora de casa',vpn.length?'Use o Tailscale nos aparelhos da sua rede privada.':'Abra o Tailscale neste computador para encontrar o endereço VPN.',vpn.length>0],
+  ]) {
+    const row = document.createElement('div');
+    row.className='route-row';
+    const copy=document.createElement('div'), label=document.createElement('b'),text=document.createElement('p');
+    label.textContent=title;
+    text.textContent=note;
+    copy.append(label,text);
+    const badge = document.createElement('span');
+    badge.className='badge '+(available?'badge-online':'badge-offline');
+    badge.textContent=available?'Endereço disponível':'Configurar';
+    row.append(copy,badge);
+    routes.append(row);
+  }
+  const target = $('live-devices');target.replaceChildren();
+  if(!state.devices.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='Entre na mesma conta Cobre ID no Desktop, Mobile ou TV.';
+    target.append(empty)}
+  for(const device of [...state.devices].sort((a,b)=>Number(b.online)-Number(a.online)).slice(0,6)){
+    const row = document.createElement('div');
+    row.className='live-device';
+    const mark = document.createElement('span');
+    mark.className='device-mark';
+    mark.textContent=device.type==='desktop'?'PC':device.type==='tv'?'TV':'M';
+    const info=document.createElement('div'),title=document.createElement('b'),caption=document.createElement('p');
+    title.textContent=device.name;
+    const track = device.nowPlaying;
+    caption.textContent=device.online&&track?(track.playing?'Tocando':'Pausado')+' · '+track.title+' · '+track.artist:typeNames[device.type]||device.type;
+    const badge = document.createElement('span');
+    badge.className='badge '+(device.online?'badge-online':'badge-offline');
+    badge.textContent=device.online?'Online':'Offline';
+    info.append(title,caption);
+    row.append(mark,info,badge);
+    target.append(row);
+  }
+}

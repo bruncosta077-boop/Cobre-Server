@@ -660,6 +660,7 @@ function createServer(opts = {}) {
           streamLatencyMs: Number.isSafeInteger(meta.streamLatencyMs) ? meta.streamLatencyMs : null,
           streamBytesPerSecond: Number.isSafeInteger(meta.streamBytesPerSecond) ? meta.streamBytesPerSecond : null,
           streamMeasuredAt: Number.isSafeInteger(meta.streamMeasuredAt) ? meta.streamMeasuredAt : null,
+          nowPlaying: d.last_seen > now() - cfg.onlineWindow ? presenceMeta(meta).nowPlaying || null : null,
           desktopHostActive: meta.desktopHostActive === true };
       }),
     };
