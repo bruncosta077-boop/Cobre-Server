@@ -1,5 +1,9 @@
 # Histórico de versões — Cobre Server
 
+## 1.7.1 — pacote de distribuição
+
+- Atualiza a dependência de empacotamento tar e disponibiliza os controles do Cobre Connect da 1.7.0 no instalador.
+
 ## 1.7.0 — Cobre Connect para celular e TV
 
 - Coordena a faixa atual e os comandos de reprodução enviados pelo Desktop a aparelhos da mesma Conta Cobre. O áudio continua no aparelho que está tocando.
