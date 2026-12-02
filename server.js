@@ -224,6 +224,15 @@ function createServer(opts = {}) {
   const fails = new Map();
   const deviceStarts = new Map();
   const hostAccessStarts = new Map();
+  const connectSessions = new Map();
+  const connectWindowMs = 8_000;
+  const connectActions = new Set(['pause', 'play', 'next', 'previous']);
+  const isReceiver = (d) => d && (d.type === 'mobile' || d.type === 'tv');
+  const connectSweep = setInterval(() => {
+    for (const [id, state] of connectSessions) {
+      if (state.expiresAt <= now()) connectSessions.delete(id);
+    }
+  }, connectWindowMs).unref();
   const failKey = (k) => { const e = fails.get(k); if (!e || e.reset < now()) { fails.set(k, { n: 0, reset: now() + 15 * 60_000 }); } return fails.get(k); };
   const blocked = (k, max) => { const e = fails.get(k); return e && e.reset >= now() && e.n >= max ? Math.ceil((e.reset - now()) / 1000) : 0; };
   const addFail = (k) => { failKey(k).n++; };
@@ -301,8 +310,25 @@ function createServer(opts = {}) {
   const view = (d, cur) => {
     let meta = {}; try { meta = JSON.parse(d.meta); } catch {}
     const online = d.last_seen > now() - cfg.onlineWindow;
-    if (!online) delete meta.nowPlaying;
-    return { id: d.id, name: d.name, type: d.type, online, lastSeen: d.last_seen || null, current: d.id === cur, meta };
+    const session = connectSessions.get(d.id);
+    const active = session && session.expiresAt > now();
+    if (!online && !active) delete meta.nowPlaying;
+    if (active) {
+      delete meta.nowPlaying;
+      if (session.track) meta.nowPlaying = session.track;
+    }
+    const command = session?.command;
+    const connect = active ? {
+      canPlay: session.canPlay,
+      canNext: session.canNext,
+      canPrevious: session.canPrevious,
+      playRequested: session.playRequested,
+      ...(command?.sender === cur ? {
+        command: { id: command.id, status: command.status === 'pending' && command.until <= now() ? 'expired' : command.status },
+      } : {}),
+    } : null;
+    return { id: d.id, name: d.name, type: d.type, online: online || !!active,
+      lastSeen: active ? session.seen : d.last_seen || null, current: d.id === cur, meta, connect };
   };
   const CODE_TTL = 10 * 60_000, CODE_INTERVAL = 5;
   const USER_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -407,6 +433,60 @@ function createServer(opts = {}) {
     'GET /v1/devices': async (req) => {
       const a = auth(req);
       return [200, { devices: q.devicesOf.all(a.uid).map((d) => view(d, a.did)) }];
+    },
+
+    'POST /v1/connect/receiver': async (req, body) => {
+      const a = auth(req);
+      if (!isReceiver(q.device.get(a.did))) throw new HttpError(403, 'receiver_only', 'Somente o Mobile e a TV recebem comandos.');
+      const seen = now();
+      const previous = connectSessions.get(a.did);
+      const track = presenceMeta(body).nowPlaying || null;
+      const state = {
+        track, seen, expiresAt: seen + connectWindowMs,
+        canPlay: !!track && body.canPlay === true,
+        canNext: !!track && body.canNext === true,
+        canPrevious: !!track && body.canPrevious === true,
+        playRequested: !!track && body.playRequested === true,
+        command: previous?.expiresAt > seen ? previous.command : null,
+      };
+      const command = state.command;
+      let pending = null;
+      if (command?.status === 'pending') {
+        if (command.until <= seen) command.status = 'expired';
+        else if (command.delivered && body.completedId === command.id && ['applied', 'unavailable'].includes(body.result)) {
+          command.status = body.result;
+        } else if (!command.delivered) {
+          const sender = q.device.get(command.sender);
+          if (sender?.user_id !== a.uid || sender.type !== 'desktop' || !track) command.status = 'unavailable';
+          else {
+            command.delivered = true;
+            pending = { id: command.id, action: command.action, remainingMs: command.until - seen };
+          }
+        }
+      }
+      connectSessions.set(a.did, state);
+      return [200, { command: pending }];
+    },
+
+    'POST /v1/connect/command': async (req, body) => {
+      const a = auth(req);
+      if (q.device.get(a.did)?.type !== 'desktop') throw new HttpError(403, 'desktop_only', 'Abra o Cobre Connect no Desktop para enviar comandos.');
+      if (typeof body.deviceId !== 'string' || !/^[a-f0-9-]{36}$/.test(body.deviceId) || !connectActions.has(body.action)) {
+        throw new HttpError(400, 'bad_command', 'Comando ou aparelho inválido.');
+      }
+      const target = q.device.get(body.deviceId);
+      if (!isReceiver(target) || target.user_id !== a.uid) throw new HttpError(404, 'not_found', 'Aparelho não encontrado.');
+      const state = connectSessions.get(target.id);
+      const time = now();
+      const available = state?.track && state.expiresAt > time &&
+        (body.action === 'next' ? state.canNext : body.action === 'previous' ? state.canPrevious : state.canPlay);
+      if (!available) throw new HttpError(409, 'player_unavailable', 'O aparelho não pode atender a esse comando agora.');
+      if (state.command?.status === 'pending' && state.command.until > time) {
+        throw new HttpError(409, 'command_pending', 'Aguarde a resposta do aparelho.');
+      }
+      const command = { id: crypto.randomUUID(), sender: a.did, action: body.action, until: time + 6_000, status: 'pending', delivered: false };
+      state.command = command;
+      return [202, { id: command.id }];
     },
 
     'GET /v1/hosts': async (req) => {
@@ -633,6 +713,7 @@ function createServer(opts = {}) {
   const server = transport
     ? https.createServer({ cert: transport.cert, key: transport.key, minVersion: 'TLSv1.2' }, handler)
     : http.createServer(handler);
+  server.once('close', () => clearInterval(connectSweep));
   server.requestTimeout = 15_000;
   server.dashboardSnapshot = () => {
     const devices = db.prepare('SELECT id,name,type,created,last_seen,meta FROM devices ORDER BY last_seen DESC,created DESC').all();

@@ -447,3 +447,73 @@ test('painel local serve logo e bloqueia origens e hosts externos', async () => 
     await new Promise((resolve) => panel.close(resolve));
   }
 });
+
+test('Connect controla Mobile e TV e confirma comandos somente na mesma conta', async (t) => {
+  let time = Date.now();
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'cobre-connect-'));
+  const server = createServer({ dataDir: fixture, now: () => time, bind: '127.0.0.1', port: 0 });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    server.close_db();
+    fs.rmSync(fixture, { recursive: true, force: true });
+  });
+  const url = 'http://127.0.0.1:' + server.address().port;
+  const call = async (path, body, token) => {
+    const reply = await fetch(url + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return [reply.status, await reply.json()];
+  };
+  const credentials = { email: 'connect-test@cobre.test', password: 'senha-teste-connect' };
+  const [, pc] = await call('/v1/register', { ...credentials, device: PC });
+  const [, phone] = await call('/v1/login', { ...credentials, device: CEL });
+  const [, tv] = await call('/v1/login', { ...credentials, device: { type: 'tv', name: 'TV de teste' } });
+  const [, guest] = await call('/v1/register', { ...credentials, email: 'outra-conta@cobre.test', device: PC });
+  const snapshot = { nowPlaying: { title: 'Faixa A', artist: 'Artista', playing: true, path: '/music/a' },
+    canPlay: true, canNext: true, canPrevious: true, playRequested: true };
+  const observe = async (id, token = pc.accessToken) => (await call('/v1/devices', undefined, token))[1].devices.find((d) => d.id === id);
+  const receiver = (device, body) => call('/v1/connect/receiver', body, device.accessToken);
+  const send = (deviceId, action, token = pc.accessToken) => call('/v1/connect/command', { deviceId, action }, token);
+  assert.equal((await receiver(pc, snapshot))[0], 403);
+  assert.equal((await send(phone.device.id, 'pause'))[0], 409);
+  for (const target of [phone, tv]) {
+    assert.equal((await receiver(target, snapshot))[0], 200);
+    const status = await observe(target.device.id);
+    assert.equal(status.meta.nowPlaying.title, 'Faixa A');
+    assert.equal(status.meta.nowPlaying.path, undefined);
+    assert.equal(status.connect.canPlay, true);
+    assert.equal((await send(target.device.id, 'pause', guest.accessToken))[0], 404);
+    assert.equal((await send(target.device.id, 'pause', phone.accessToken))[0], 403);
+    assert.equal((await send(target.device.id, 'volume'))[0], 400);
+    for (const action of ['pause', 'play', 'next', 'previous']) {
+      const [accepted, order] = await send(target.device.id, action);
+      assert.equal(accepted, 202);
+      assert.equal((await send(target.device.id, 'next'))[1].error, 'command_pending');
+      assert.equal((await observe(target.device.id, phone.accessToken)).connect.command, undefined);
+      assert.deepEqual((await receiver(target, snapshot))[1].command, { id: order.id, action, remainingMs: 6000 });
+      assert.equal((await receiver(target, snapshot))[1].command, null);
+      const after = { ...snapshot, nowPlaying: { ...snapshot.nowPlaying, title: action === 'next' ? 'Faixa B' : 'Faixa A', playing: action !== 'pause' },
+        completedId: order.id, result: 'applied' };
+      await receiver(target, after);
+      const updated = await observe(target.device.id);
+      assert.equal(updated.meta.nowPlaying.title, after.nowPlaying.title);
+      assert.equal(updated.meta.nowPlaying.playing, after.nowPlaying.playing);
+      assert.deepEqual(updated.connect.command, { id: order.id, status: 'applied' });
+    }
+    await receiver(target, { ...snapshot, canNext: false });
+    assert.equal((await send(target.device.id, 'next'))[0], 409);
+    assert.equal((await send(target.device.id, 'pause'))[0], 202);
+    time += 6_001;
+    assert.equal((await receiver(target, snapshot))[1].command, null);
+    assert.equal((await observe(target.device.id)).connect.command.status, 'expired');
+    time += 8_001;
+    assert.equal((await observe(target.device.id)).connect, null);
+  }
+  await receiver(tv, snapshot);
+  assert.equal((await send(tv.device.id, 'pause'))[0], 202);
+  await call('/v1/logout', {}, pc.accessToken);
+  assert.equal((await receiver(tv, snapshot))[1].command, null);
+});

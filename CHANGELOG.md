@@ -1,5 +1,10 @@
 # Histórico de versões — Cobre Server
 
+## 1.7.0 — Cobre Connect para celular e TV
+
+- Coordena a faixa atual e os comandos de reprodução enviados pelo Desktop a aparelhos da mesma Conta Cobre. O áudio continua no aparelho que está tocando.
+- A confirmação vem do aparelho. Comandos expiram em segundos e a sessão de controle é descartada quando o aparelho para de responder.
+
 ## 1.6.0 — central de conexões
 
 - Nova Central com aparelhos, faixa atual, endereços local/VPN e permissões em uma tela.
