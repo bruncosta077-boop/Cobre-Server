@@ -1,5 +1,11 @@
 # Histórico de versões — Cobre Server
 
+## 1.10.0 — Conexão e reprodução
+
+- Reenvia comandos do Connect até a confirmação em Mobile e TV compatíveis, usando o mesmo identificador para evitar repetição.
+- O painel identifica as faixas interrompidas por rede, autorização ou indisponibilidade do Desktop.
+- Mantém o fluxo anterior para aparelhos que ainda não anunciam suporte à confirmação.
+
 ## 1.9.0 — Coleção Cobre ID
 
 - A coleção guarda favoritos, playlists e atividade recente por conta e biblioteca. O Desktop autoriza quais aparelhos podem acessar essa biblioteca.

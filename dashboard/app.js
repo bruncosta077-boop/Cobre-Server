@@ -601,7 +601,14 @@ function renderCentral(state) {
     const info=document.createElement('div'),title=document.createElement('b'),caption=document.createElement('p');
     title.textContent=device.name;
     const track = device.nowPlaying;
-    caption.textContent=device.online&&track?(track.playing?'Tocando':'Pausado')+' · '+track.title+' · '+track.artist:typeNames[device.type]||device.type;
+    const issue = new Map([
+      ['network', 'Conexão com o Desktop interrompida'],
+      ['authorization', 'Acesso ao Desktop precisa de atenção'],
+      ['desktop_service', 'Serviço de áudio indisponível'],
+      ['track', 'Falha nesta faixa'],
+    ]).get(device.playbackIssue);
+    const playback = track?.playing ? 'Tocando' : issue || 'Pausado';
+    caption.textContent = device.online && track ? [playback, track.title, track.artist].join(' · ') : typeNames[device.type] || device.type;
     const badge = document.createElement('span');
     badge.className='badge '+(device.online?'badge-online':'badge-offline');
     badge.textContent=device.online?'Online':'Offline';

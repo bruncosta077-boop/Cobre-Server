@@ -519,6 +519,34 @@ test('Connect controla Mobile e TV e confirma comandos somente na mesma conta', 
     time += 8_001;
     assert.equal((await observe(target.device.id)).connect, null);
   }
+  for (const target of [phone, tv]) {
+    const modern = { ...snapshot, commandVersion: 1, commandEpoch: '00000000-0000-4000-a000-000000000000', playbackIssue: 'network' };
+    await receiver(target, modern);
+    assert.equal(panel(target.device.id).playbackIssue, 'network');
+    assert.equal((await observe(target.device.id)).connect.playbackIssue, 'network');
+    const [accepted, order] = await send(target.device.id, 'next');
+    assert.equal(accepted, 202);
+    assert.equal(order.expiresInMs, 12000);
+    const first = (await receiver(target, modern))[1].command;
+    // A primeira resposta pode se perder antes de chegar ao player.
+    time += 9000;
+    const again = (await receiver(target, modern))[1].command;
+    assert.deepEqual(again, { ...first, remainingMs: 3000 });
+    const ack = { ...modern, playbackIssue: 'texto arbitrário', completedId: order.id, result: 'applied' };
+    assert.equal((await receiver(target, ack))[1].command, null);
+    assert.equal((await receiver(target, ack))[1].command, null);
+    assert.equal((await observe(target.device.id)).connect.command.status, 'applied');
+    assert.equal(panel(target.device.id).playbackIssue, null);
+    const [, restarting] = await send(target.device.id, 'next');
+    assert.equal((await receiver(target, modern))[1].command.id, restarting.id);
+    const restarted = { ...modern, commandEpoch: '00000000-0000-4000-a000-000000000001' };
+    assert.equal((await receiver(target, restarted))[1].command, null);
+    assert.equal((await observe(target.device.id)).connect.command.status, 'unavailable');
+    const [, expiring] = await send(target.device.id, 'next');
+    time += 12001;
+    assert.equal((await receiver(target, modern))[1].command, null);
+    assert.notEqual((await observe(target.device.id)).connect.command?.id, expiring.id);
+  }
   const prior = { title: 'Faixa anterior', artist: 'Artista', playing: true };
   await call('/v1/presence', { meta: { nowPlaying: prior, catalogResponseMs: 25 } }, tv.accessToken);
   await receiver(tv, {});

@@ -233,12 +233,13 @@ function createServer(opts = {}) {
     error: (status, code, message) => new HttpError(status, code, message),
   });
   const connectWindowMs = 8_000;
+  const connectIssues = new Set(['network', 'authorization', 'desktop_service', 'track']);
   const connectActions = new Set(['pause', 'play', 'next', 'previous']);
   const isReceiver = (d) => d && (d.type === 'mobile' || d.type === 'tv');
   const connectSweep = setInterval(() => {
     handoffs.sweep();
     for (const [id, state] of connectSessions) {
-      const retainUntil = state.libraryId ? state.seen + 55_000 : state.expiresAt;
+      const retainUntil = Math.max(state.libraryId ? state.seen + 55_000 : state.expiresAt, state.command?.until || 0);
       if (retainUntil <= now()) connectSessions.delete(id);
     }
   }, connectWindowMs).unref();
@@ -350,6 +351,7 @@ function createServer(opts = {}) {
       canNext: active.canNext,
       canPrevious: active.canPrevious,
       playRequested: active.playRequested,
+      ...(active.playbackIssue ? { playbackIssue: active.playbackIssue } : {}),
       ...(active.libraryId ? { libraryId: active.libraryId, canSendQueue: active.canSendQueue } : {}),
       ...(command?.sender === cur ? {
         command: { id: command.id, status: command.status === 'pending' && command.until <= time ? 'expired' : command.status },
@@ -482,6 +484,8 @@ function createServer(opts = {}) {
       const libraryId = handoffEnabled ? connectLibrary(receiver, body.libraryId, body.grantId) : null;
       const seen = now();
       const previous = connectSessions.get(a.did);
+      const commandEpoch = body.commandVersion === 1 && typeof body.commandEpoch === 'string' &&
+        /^[0-9a-f-]{36}$/.test(body.commandEpoch) ? body.commandEpoch : null;
       const track = presenceMeta(body).nowPlaying || null;
       const state = {
         track, seen, expiresAt: seen + connectWindowMs,
@@ -491,15 +495,19 @@ function createServer(opts = {}) {
         canNext: !!track && body.canNext === true,
         canPrevious: !!track && body.canPrevious === true,
         playRequested: !!track && body.playRequested === true,
-        command: previous?.expiresAt > seen ? previous.command : null,
+        playbackIssue: track && connectIssues.has(body.playbackIssue) ? body.playbackIssue : null,
+        commandEpoch,
+        command: previous && (previous.expiresAt > seen || previous.command?.retryable && previous.command.until > seen)
+          ? previous.command : null,
       };
       const command = state.command;
       let pending = null;
       if (command?.status === 'pending') {
         if (command.until <= seen) command.status = 'expired';
+        else if (command.retryable && command.epoch !== commandEpoch) command.status = 'unavailable';
         else if (command.delivered && body.completedId === command.id && ['applied', 'unavailable'].includes(body.result)) {
           command.status = body.result;
-        } else if (!command.delivered) {
+        } else if (!command.delivered || command.retryable) {
           const sender = q.device.get(command.sender);
           if (sender?.user_id !== a.uid || sender.type !== 'desktop' || !track) command.status = 'unavailable';
           else {
@@ -534,9 +542,12 @@ function createServer(opts = {}) {
       if (state.command?.status === 'pending' && state.command.until > time) {
         throw new HttpError(409, 'command_pending', 'Aguarde a resposta do aparelho.');
       }
-      const command = { id: crypto.randomUUID(), sender: a.did, action: body.action, until: time + 6_000, status: 'pending', delivered: false };
+      const retryable = !!state.commandEpoch;
+      const expiresInMs = retryable ? 12_000 : 6_000;
+      const command = { id: crypto.randomUUID(), sender: a.did, action: body.action, until: time + expiresInMs,
+        status: 'pending', delivered: false, retryable, epoch: state.commandEpoch };
       state.command = command;
-      return [202, { id: command.id }];
+      return [202, { id: command.id, ...(retryable ? { expiresInMs } : {}) }];
     },
 
     'GET /v1/hosts': async (req) => {
@@ -566,7 +577,7 @@ function createServer(opts = {}) {
       const scopes = JSON.parse(grant.scopes);
       if (JSON.stringify(scopes) !== JSON.stringify(claims.scope)) throw new HttpError(401, 'invalid_host_grant', 'As permissões da autorização foram alteradas.');
       return [200, { active: true, grantId: grant.id, hostDeviceId: grant.host_device_id,
-        clientDeviceId: grant.client_device_id, scopes, expiresAt: grant.expires }];
+        clientDeviceId: grant.client_device_id, scopes, expiresAt: grant.expires, tokenExpiresAt: claims.exp * 1000 }];
     },
 
     // TV requests a short-lived code, then an already authenticated Cobre app approves it.
@@ -785,14 +796,14 @@ function createServer(opts = {}) {
         clientType: request.client_type, hostName: request.host_name, scopes: JSON.parse(request.scopes),
         createdAt: request.created, expiresAt: request.expires })),
       devices: devices.map((d) => {
-        const { meta, present, online, lastSeen } = observeDevice(d, time);
+        const { meta, active, present, online, lastSeen } = observeDevice(d, time);
         return { id: d.id, name: d.name, type: d.type, createdAt: d.created, lastSeen,
           online, appVersion: str(meta.appVersion, 32), platform: str(meta.platform, 32),
           catalogResponseMs: present && Number.isSafeInteger(meta.catalogResponseMs) ? meta.catalogResponseMs : null,
           streamLatencyMs: Number.isSafeInteger(meta.streamLatencyMs) ? meta.streamLatencyMs : null,
           streamBytesPerSecond: Number.isSafeInteger(meta.streamBytesPerSecond) ? meta.streamBytesPerSecond : null,
           streamMeasuredAt: Number.isSafeInteger(meta.streamMeasuredAt) ? meta.streamMeasuredAt : null,
-          nowPlaying: meta.nowPlaying || null,
+          nowPlaying: meta.nowPlaying || null, playbackIssue: active?.playbackIssue || null,
           desktopHostActive: meta.desktopHostActive === true };
       }).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0) || b.createdAt - a.createdAt),
     };
