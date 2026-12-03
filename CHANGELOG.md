@@ -1,5 +1,10 @@
 # Histórico de versões — Cobre Server
 
+## 1.8.1 — aviso de atualização
+
+- O painel verifica versões automaticamente ao abrir e avisa uma vez por versão disponível.
+- Escolha **Ver atualização** para abrir as notas e o download nas configurações ou **Agora não** para continuar no painel.
+
 ## 1.8.0 — transferência no Cobre Connect
 
 - Coordena a troca de reprodução entre dois aparelhos da mesma conta e autorizados para a mesma biblioteca do Desktop.

@@ -10,7 +10,7 @@ O código do Cobre é proprietário e está disponível publicamente para inspe�
 
 Aplicativo desktop para Windows · Cobre ID · Dispositivos · Diagnóstico local
 
-[Baixar Cobre Server 1.8.0](https://github.com/bruncosta077-boop/Cobre-Server/releases/tag/v1.8.0) · [Estado dos quatro apps](docs/ESTADO-ECOSSISTEMA.md) · [Arquitetura](docs/ARQUITETURA.md) · [Roadmap](docs/roadmap.md)
+[Baixar Cobre Server 1.8.1](https://github.com/bruncosta077-boop/Cobre-Server/releases/tag/v1.8.1) · [Estado dos quatro apps](docs/ESTADO-ECOSSISTEMA.md) · [Arquitetura](docs/ARQUITETURA.md) · [Roadmap](docs/roadmap.md)
 
 Para conexão fora de casa, instale Tailscale no computador e celular e entre na mesma rede privada. Use o endereço `100.x` mostrado neste painel para o Cobre ID e no Desktop. Não é necessário abrir portas no roteador.
 

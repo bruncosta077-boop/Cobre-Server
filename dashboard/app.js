@@ -344,7 +344,7 @@ updateDescription.className = 'settings-copy';
 updateDescription.textContent = 'Confira as notas, baixe o instalador oficial e atualize por cima. A cópia de contas e configurações fica no perfil do Windows.';
 const updateStatus = document.createElement('p');
 updateStatus.className = 'update-status'; updateStatus.setAttribute('role', 'status'); updateStatus.setAttribute('aria-live', 'polite');
-updateStatus.textContent = 'Verifique quando quiser procurar uma versão nova.';
+updateStatus.textContent = 'A busca por versões é automática. Você também pode verificar agora.';
 const updateActions = document.createElement('div'); updateActions.className = 'update-actions';
 const checkUpdateButton = document.createElement('button'); checkUpdateButton.className = 'secondary-button'; checkUpdateButton.textContent = 'Verificar atualizações';
 const downloadUpdateButton = document.createElement('button'); downloadUpdateButton.className = 'secondary-button'; downloadUpdateButton.textContent = 'Baixar e conferir'; downloadUpdateButton.hidden = true;
@@ -369,13 +369,45 @@ latestNotesCard.append(latestTitleRow, latestReleaseNotes);
 $('page-releases').prepend(latestNotesCard);
 let availableUpdate = null;
 let downloadedVersion = null;
+let lastAutomaticUpdateCheck = 0;
+let updateNoticeTimer;
+const updateNotice = $('update-notice');
 
-checkUpdateButton.addEventListener('click', async () => {
+function presentServerUpdateNotice() {
+  clearTimeout(updateNoticeTimer);
+  const version = availableUpdate?.latestVersion;
+  if (!version || document.hidden || localStorage.cobreServerUpdateNotice === version) return;
+  if (document.querySelector('dialog[open], .backup-modal:not([hidden])')) {
+    updateNoticeTimer = setTimeout(presentServerUpdateNotice, 1500);
+    return;
+  }
+  $('update-notice-version').textContent = `O Cobre Server ${version} já pode ser baixado.`;
+  updateNotice.returnValue = '';
+  updateNotice.showModal();
+  localStorage.cobreServerUpdateNotice = version;
+}
+
+updateNotice.addEventListener('close', () => {
+  if (updateNotice.returnValue !== 'view' || !availableUpdate) return;
+  showPage('settings');
+  updateBox.scrollIntoView({ block: 'center' });
+  (downloadedVersion === availableUpdate.latestVersion ? installUpdateButton : downloadUpdateButton).focus();
+});
+
+async function checkServerUpdate(automatic = false) {
+  if (!window.cobreApp?.checkUpdate || checkUpdateButton.disabled ||
+      downloadUpdateButton.disabled || installUpdateButton.disabled) return;
+  if (automatic) {
+    if (document.hidden || Date.now() - lastAutomaticUpdateCheck < 10 * 60_000) return;
+    lastAutomaticUpdateCheck = Date.now();
+  }
   checkUpdateButton.disabled = true;
-  downloadUpdateButton.hidden = true; installUpdateButton.hidden = true; updateDetails.hidden = true;
-  updateStatus.textContent = 'Consultando as versões oficiais…'; updateStatus.className = 'update-status';
+  if (!automatic) {
+    updateStatus.textContent = 'Consultando as versões oficiais…';
+    updateStatus.className = 'update-status';
+  }
   try {
-    const update = await window.cobreApp?.checkUpdate();
+    const update = await window.cobreApp.checkUpdate();
     if (!update) throw new Error('Não foi possível consultar atualizações.');
     latestVersionLabel.textContent = `VERSÃO ${update.latestVersion}`;
     latestReleaseTitle.textContent = update.name;
@@ -385,18 +417,34 @@ checkUpdateButton.addEventListener('click', async () => {
     updateVersion.textContent = `${update.name} · ${update.latestVersion} · ${(update.asset.size / 1024 / 1024).toFixed(1)} MB`;
     updateNotes.textContent = update.notes;
     updateDetails.hidden = false;
+    const ready = update.available && downloadedVersion === update.latestVersion;
+    availableUpdate = update.available ? update : null;
+    downloadUpdateButton.hidden = !update.available || ready;
+    installUpdateButton.hidden = !ready;
+    updateStatus.className = 'update-status';
     if (!update.available) {
-      availableUpdate = null;
       updateStatus.textContent = `O Cobre Server ${update.currentVersion} já está na versão mais recente.`;
-      return;
+    } else {
+      updateStatus.textContent = ready ? `Instalador ${downloadedVersion} baixado e verificado.`
+        : 'Nova versão disponível. Confira as notas antes de instalar.';
+      if (automatic) presentServerUpdateNotice();
+      else localStorage.cobreServerUpdateNotice = update.latestVersion;
     }
-    availableUpdate = update;
-    downloadUpdateButton.hidden = false;
-    updateStatus.textContent = 'Nova versão disponível. Confira as notas antes de instalar.';
   } catch (error) {
-    updateStatus.textContent = error.message || 'Não foi possível verificar atualizações.';
-    updateStatus.classList.add('error');
+    if (!automatic) {
+      updateStatus.textContent = error.message || 'Não foi possível verificar atualizações.';
+      updateStatus.classList.add('error');
+    }
   } finally { checkUpdateButton.disabled = false; }
+}
+
+checkUpdateButton.addEventListener('click', () => void checkServerUpdate());
+const autoCheckServerUpdate = () => void checkServerUpdate(true);
+setTimeout(autoCheckServerUpdate, 5_000);
+setInterval(autoCheckServerUpdate, 6 * 60 * 60 * 1000);
+document.addEventListener('visibilitychange', () => {
+  presentServerUpdateNotice();
+  autoCheckServerUpdate();
 });
 
 downloadUpdateButton.addEventListener('click', async () => {
