@@ -22,6 +22,14 @@ A partir da 0.5.0-beta.5, Configurações pode importar um certificado e uma cha
 
 A API aceita loopback, redes privadas locais e a faixa de origem Tailscale 100.64.0.0/10; recusa origens públicas. Para acesso fora de casa, Tailscale fornece o túnel criptografado e dispensa portas públicas. Em HTTP, isso não cifra o tráfego: senhas e tokens ainda podem ser observados dentro da própria rede local. A configuração HTTPS elimina esse risco somente quando o cliente valida uma cadeia confiável e o nome do certificado corresponde ao endereço.
 
+## Compatibilidade entre versões
+
+O login, a presença, o pareamento, a aprovação e a renovação de acesso usam o contrato `/v1`. O número de versão do aplicativo é informativo. Os campos novos são opcionais, e uma versão desconhecida da transferência de fila preserva os comandos básicos do Connect.
+
+Foram exercitados pedidos de acesso do celular e da TV, aprovação no Desktop, consulta ao catálogo e leitura parcial de áudio (HTTP 206) com Desktop 3.28.1 e Server 1.7.1. As sessões e concessões sobreviveram à troca da mesma base para Server 1.8.0. Também foram exercitados novos pareamentos com Desktop 3.25.0 e Server 1.8.0. Os clientes de teste enviaram os formatos de requisição das versões atual e anterior do Mobile e da TV.
+
+A transferência da fila requer Server 1.8.0 e participantes que anunciem suporte à transferência. Para preferências de conexão e bibliotecas existentes, mantenha a base e a chave do Server durante uma atualização. As versões Desktop 3.26.0 a 3.28.0 foram afetadas pela falha de inicialização da Conta Cobre, corrigida na 3.28.1.
+
 ## Diagnóstico de conexão
 
 Para mostrar estado real, latência e velocidade, cada medição precisa vir do trecho que realmente conhece a conexão:

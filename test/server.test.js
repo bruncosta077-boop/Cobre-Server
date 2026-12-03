@@ -480,7 +480,9 @@ test('Connect controla Mobile e TV e confirma comandos somente na mesma conta', 
   assert.equal((await receiver(pc, snapshot))[0], 403);
   assert.equal((await send(phone.device.id, 'pause'))[0], 409);
   for (const target of [phone, tv]) {
-    assert.equal((await receiver(target, snapshot))[0], 200);
+    assert.deepEqual(await receiver(target, snapshot), [200, { command: null }]);
+    // Uma versão de transferência desconhecida preserva os comandos do protocolo anterior.
+    assert.deepEqual(await receiver(target, { ...snapshot, handoffVersion: 2 }), [200, { command: null }]);
     const status = await observe(target.device.id);
     assert.equal(status.meta.nowPlaying.title, 'Faixa A');
     assert.equal(status.meta.nowPlaying.path, undefined);
