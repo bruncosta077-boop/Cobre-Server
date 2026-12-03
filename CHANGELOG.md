@@ -1,5 +1,11 @@
 # Histórico de versões — Cobre Server
 
+## 1.9.0 — Coleção Cobre ID
+
+- A coleção guarda favoritos, playlists e atividade recente por conta e biblioteca. O Desktop autoriza quais aparelhos podem acessar essa biblioteca.
+- Alterações reapresentadas após falha de rede não são reaplicadas. Edições concorrentes de uma playlist exigem revisar a versão atual.
+- **Continuar ouvindo** usa a última fila e posição recebidas do player. O tráfego de áudio continua indo direto do Desktop ao aparelho.
+
 ## 1.8.2 — presença e reprodução no painel
 
 - O painel usa o mesmo estado de reprodução do Cobre Connect. As mudanças de faixa, pausa e fila vazia aparecem na consulta seguinte.

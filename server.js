@@ -1,5 +1,6 @@
 'use strict';
 const { createHandoffs, idPattern: connectIdPattern } = require('./connect-handoff');
+const { createCollections } = require('./collections');
 // Cobre ID — servidor de contas, dispositivos, sessões, presença e pareamento por código (v0.2).
 // Sem dependências externas: Node >= 22.13 (node:sqlite embutido).
 // HTTPS opcional: o processo principal importa o certificado configurado e não abre HTTP em paralelo.
@@ -382,6 +383,7 @@ function createServer(opts = {}) {
   };
   const onlineDesktop = (device) => device?.type === 'desktop' && device.last_seen > now() - cfg.onlineWindow;
   const hostView = (device) => ({ ...view(device, null), online: onlineDesktop(device), streamActive: deviceMeta(device).desktopHostActive === true });
+  const collections = createCollections({ db, now, transaction, error: (...args) => new HttpError(...args) });
 
   const routes = {
     'GET /health': async () => [200, { ok: true }],
@@ -460,6 +462,14 @@ function createServer(opts = {}) {
     'GET /v1/devices': async (req) => {
       const a = auth(req);
       return [200, { devices: q.devicesOf.all(a.uid).map((d) => view(d, a.did)) }];
+    },
+
+    'POST /v1/collection': async (req, body) => {
+      const a = auth(req);
+      const device = q.device.get(a.did);
+      const library = connectLibrary(device, body.hostId, body.grantId);
+      if (!library || library !== body.hostId) throw new HttpError(403, 'collection_forbidden', 'Esta biblioteca exige autorização do Desktop.');
+      return [200, collections(a.uid, library, body, device.type === 'desktop')];
     },
 
     'POST /v1/connect/receiver': async (req, body) => {
