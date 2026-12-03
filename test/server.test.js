@@ -517,3 +517,89 @@ test('Connect controla Mobile e TV e confirma comandos somente na mesma conta', 
   await call('/v1/logout', {}, pc.accessToken);
   assert.equal((await receiver(tv, snapshot))[1].command, null);
 });
+
+test('Connect entrega a fila uma vez e só pede pausa após o destino confirmar', async (t) => {
+  let time = Date.now();
+  const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'cobre-handoff-'));
+  const server = createServer({ dataDir: fixture, now: () => time, bind: '127.0.0.1', port: 0 });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    server.close_db();
+    fs.rmSync(fixture, { recursive: true, force: true });
+  });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  async function call(path, body, token, method = body === undefined ? 'GET' : 'POST') {
+    const response = await fetch(origin + path, { method,
+      headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return [response.status, await response.json()];
+  }
+  const credentials = { email: 'handoff@cobre.test', password: 'senha-teste-connect' };
+  const [, pc] = await call('/v1/register', { ...credentials, device: PC });
+  const [, phone] = await call('/v1/login', { ...credentials, device: CEL });
+  const [, guest] = await call('/v1/register', { ...credentials, email: 'visitante@cobre.test', device: PC });
+  const [, tv] = await call('/v1/login', { ...credentials, device: { type: 'tv', name: 'TV teste' } });
+  const host = pc.device.id;
+  await call('/v1/presence', { meta: { desktopHostActive: true } }, pc.accessToken);
+  async function grant(device) {
+    const requests = '/v1/hosts/' + host + '/access-requests';
+    const [, request] = await call(requests, { scopes: ['library.read', 'stream'] }, device.accessToken);
+    assert.ok(request.requestId, JSON.stringify(request));
+    const [approved] = await call(requests + '/' + request.requestId + '/approve', {}, pc.accessToken);
+    assert.equal(approved, 200);
+    const [, redeemed] = await call(requests + '/' + request.requestId, undefined, device.accessToken);
+    assert.ok(redeemed.grantId, JSON.stringify(redeemed));
+    return redeemed.grantId;
+  }
+  const phoneGrant = await grant(phone);
+  const tvGrant = await grant(tv);
+  const playing = { canSendQueue: true, nowPlaying: { title: 'Faixa', artist: 'Artista', playing: true } };
+  const poll = async (device, extra = {}, grantId) => {
+    const [code, data] = await call('/v1/connect/receiver', {
+      handoffVersion: 1, libraryId: host, grantId, ...extra,
+    }, device.accessToken);
+    assert.equal(code, 200);
+    return data.handoff;
+  };
+  const request = (from, to, actor = from) => call('/v1/connect/handoff',
+    { from: from.device.id, to: to.device.id }, actor.accessToken);
+  const ownState = async (d) => (await call('/v1/devices', undefined, d.accessToken))[1].devices
+    .find((item) => item.current).handoff;
+  const baseQueue = { hostId: host, trackIds: [8, 42, 8], index: 2, positionMs: 73_456, playing: true, shuffle: false, repeatMode: 2 };
+  await poll(pc, playing);
+  await poll(phone, {}, tvGrant);
+  assert.equal((await request(pc, phone))[0], 409);
+  await poll(phone, {}, phoneGrant);
+  assert.equal((await request(pc, guest))[0], 404);
+  assert.equal((await request(pc, phone, phone))[0], 202);
+  const offer = await poll(pc, playing);
+  const ack = (order, result, queue) => ({ handoffAck: { id: order.id, phase: order.phase, result, queue } });
+  assert.equal(offer.phase, 'offer');
+  assert.equal(await poll(phone, {}, phoneGrant), null);
+  await poll(pc, { ...playing, ...ack(offer, '', { ...baseQueue, path: '/music/secret' }) });
+  const load = await poll(phone, {}, phoneGrant);
+  assert.equal(load.phase, 'load');
+  assert.deepEqual(load.queue, baseQueue);
+  assert.equal(await poll(pc, playing), null);
+  time += 12_000;
+  await poll(phone, { ...playing, ...ack(load, 'applied') }, phoneGrant);
+  const pause = await poll(pc, playing);
+  assert.equal(pause.phase, 'pause');
+  await poll(pc, ack(pause, 'applied'));
+  assert.equal((await ownState(phone)).status, 'applied');
+  assert.equal(await poll(pc), null);
+  await poll(tv, {}, tvGrant);
+  assert.equal((await request(phone, tv))[0], 202);
+  const forward = await poll(phone, playing, phoneGrant);
+  await poll(phone, { ...playing, ...ack(forward, '', baseQueue) }, phoneGrant);
+  const tvLoad = await poll(tv, {}, tvGrant);
+  await poll(tv, ack(tvLoad, 'unavailable'), tvGrant);
+  assert.equal(await poll(phone, playing, phoneGrant), null);
+  assert.equal((await ownState(phone)).status, 'unavailable');
+  assert.equal((await request(phone, tv))[0], 202);
+  time += 46_000;
+  assert.equal(await poll(phone, playing, phoneGrant), null);
+  assert.equal((await ownState(phone)).status, 'expired');
+});

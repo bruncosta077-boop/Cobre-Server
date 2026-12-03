@@ -1,5 +1,11 @@
 # Histórico de versões — Cobre Server
 
+## 1.8.0 — transferência no Cobre Connect
+
+- Coordena a troca de reprodução entre dois aparelhos da mesma conta e autorizados para a mesma biblioteca do Desktop.
+- A fila, a faixa atual e a posição passam em uma sessão temporária. O áudio sai da biblioteca do Desktop.
+- O aparelho de origem só recebe a instrução de pausar depois que o destino confirma a reprodução. A transferência expira se os aparelhos não responderem.
+
 ## 1.7.1 — pacote de distribuição
 
 - Atualiza a dependência de empacotamento tar e disponibiliza os controles do Cobre Connect da 1.7.0 no instalador.
