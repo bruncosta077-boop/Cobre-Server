@@ -477,6 +477,7 @@ test('Connect controla Mobile e TV e confirma comandos somente na mesma conta', 
   const observe = async (id, token = pc.accessToken) => (await call('/v1/devices', undefined, token))[1].devices.find((d) => d.id === id);
   const receiver = (device, body) => call('/v1/connect/receiver', body, device.accessToken);
   const send = (deviceId, action, token = pc.accessToken) => call('/v1/connect/command', { deviceId, action }, token);
+  const panel = (id) => server.dashboardSnapshot().devices.find((device) => device.id === id);
   assert.equal((await receiver(pc, snapshot))[0], 403);
   assert.equal((await send(phone.device.id, 'pause'))[0], 409);
   for (const target of [phone, tv]) {
@@ -485,6 +486,9 @@ test('Connect controla Mobile e TV e confirma comandos somente na mesma conta', 
     assert.deepEqual(await receiver(target, { ...snapshot, handoffVersion: 2 }), [200, { command: null }]);
     const status = await observe(target.device.id);
     assert.equal(status.meta.nowPlaying.title, 'Faixa A');
+    assert.equal(panel(target.device.id).nowPlaying.title, 'Faixa A');
+    assert.equal(panel(target.device.id).online, status.online);
+    assert.equal(panel(target.device.id).lastSeen, status.lastSeen);
     assert.equal(status.meta.nowPlaying.path, undefined);
     assert.equal(status.connect.canPlay, true);
     assert.equal((await send(target.device.id, 'pause', guest.accessToken))[0], 404);
@@ -503,6 +507,7 @@ test('Connect controla Mobile e TV e confirma comandos somente na mesma conta', 
       const updated = await observe(target.device.id);
       assert.equal(updated.meta.nowPlaying.title, after.nowPlaying.title);
       assert.equal(updated.meta.nowPlaying.playing, after.nowPlaying.playing);
+      assert.deepEqual(panel(target.device.id).nowPlaying, updated.meta.nowPlaying);
       assert.deepEqual(updated.connect.command, { id: order.id, status: 'applied' });
     }
     await receiver(target, { ...snapshot, canNext: false });
@@ -514,6 +519,19 @@ test('Connect controla Mobile e TV e confirma comandos somente na mesma conta', 
     time += 8_001;
     assert.equal((await observe(target.device.id)).connect, null);
   }
+  const prior = { title: 'Faixa anterior', artist: 'Artista', playing: true };
+  await call('/v1/presence', { meta: { nowPlaying: prior, catalogResponseMs: 25 } }, tv.accessToken);
+  await receiver(tv, {});
+  assert.equal(panel(tv.device.id).nowPlaying, null);
+  assert.equal((await observe(tv.device.id)).meta.nowPlaying, undefined);
+  time += 65_000;
+  const delayed = panel(tv.device.id);
+  assert.equal(delayed.online, true);
+  assert.equal(delayed.nowPlaying, null);
+  assert.equal(delayed.catalogResponseMs, 25);
+  time += 10_000;
+  assert.equal(panel(tv.device.id).online, false);
+  assert.equal(panel(tv.device.id).catalogResponseMs, null);
   await receiver(tv, snapshot);
   assert.equal((await send(tv.device.id, 'pause'))[0], 202);
   await call('/v1/logout', {}, pc.accessToken);

@@ -48,7 +48,7 @@ function createServer(opts = {}) {
     dataDir: opts.dataDir || process.env.DATA_DIR || path.join(__dirname, 'data'),
     accessTtl: opts.accessTtl ?? Number(process.env.ACCESS_TTL || 600),          // segundos
     refreshTtl: opts.refreshTtl ?? Number(process.env.REFRESH_TTL || 60 * 86400), // segundos
-    onlineWindow: opts.onlineWindow ?? 45_000,                                     // ms
+    onlineWindow: opts.onlineWindow ?? 75_000,                                  // margem para o heartbeat de 45 s do Mobile
     maxFails: opts.maxFails ?? 10,                                                 // por email+ip em 15 min
     maxFailsIp: opts.maxFailsIp ?? 40,
     trustProxy: opts.trustProxy ?? process.env.TRUST_PROXY === '1',
@@ -325,29 +325,37 @@ function createServer(opts = {}) {
     const scopes = JSON.parse(grant.scopes);
     return scopes.includes('stream') && scopes.includes('library.read') ? libraryId : null;
   }
-  const view = (d, cur) => {
-    let meta = {}; try { meta = JSON.parse(d.meta); } catch {}
-    const online = d.last_seen > now() - cfg.onlineWindow;
-    const session = connectSessions.get(d.id);
-    const active = session && session.expiresAt > now();
-    if (!online && !active) delete meta.nowPlaying;
-    if (active) {
-      delete meta.nowPlaying;
-      if (session.track) meta.nowPlaying = session.track;
+  const deviceMeta = (device) => { try { return JSON.parse(device?.meta || '{}'); } catch { return {}; } };
+  function observeDevice(device, time) {
+    const meta = deviceMeta(device);
+    const session = connectSessions.get(device.id);
+    const active = session?.expiresAt > time ? session : null;
+    const present = device.last_seen > time - cfg.onlineWindow;
+    const lastSeen = Math.max(device.last_seen || 0, active?.seen || 0) || null;
+    let track = active?.track;
+    if (!active && device.last_seen > time - Math.min(cfg.onlineWindow, 60_000)) {
+      track = presenceMeta(meta).nowPlaying;
     }
-    const command = session?.command;
+    if (track) meta.nowPlaying = track;
+    else delete meta.nowPlaying;
+    return { meta, active, present, lastSeen, online: present || active !== null };
+  }
+  const view = (d, cur) => {
+    const time = now();
+    const { meta, active, online, lastSeen } = observeDevice(d, time);
+    const command = active?.command;
     const connect = active ? {
-      canPlay: session.canPlay,
-      canNext: session.canNext,
-      canPrevious: session.canPrevious,
-      playRequested: session.playRequested,
-      ...(session.libraryId ? { libraryId: session.libraryId, canSendQueue: session.canSendQueue } : {}),
+      canPlay: active.canPlay,
+      canNext: active.canNext,
+      canPrevious: active.canPrevious,
+      playRequested: active.playRequested,
+      ...(active.libraryId ? { libraryId: active.libraryId, canSendQueue: active.canSendQueue } : {}),
       ...(command?.sender === cur ? {
-        command: { id: command.id, status: command.status === 'pending' && command.until <= now() ? 'expired' : command.status },
+        command: { id: command.id, status: command.status === 'pending' && command.until <= time ? 'expired' : command.status },
       } : {}),
     } : null;
-    return { id: d.id, name: d.name, type: d.type, online: online || !!active,
-      lastSeen: active ? session.seen : d.last_seen || null, current: d.id === cur, meta, connect,
+    return { id: d.id, name: d.name, type: d.type, online,
+      lastSeen, current: d.id === cur, meta, connect,
       handoff: handoffs.view(d.id, cur) };
   };
   const CODE_TTL = 10 * 60_000, CODE_INTERVAL = 5;
@@ -372,7 +380,6 @@ function createServer(opts = {}) {
     }
     return [...HOST_SCOPES].filter((scope) => value.includes(scope));
   };
-  const deviceMeta = (device) => { try { return JSON.parse(device?.meta || '{}'); } catch { return {}; } };
   const onlineDesktop = (device) => device?.type === 'desktop' && device.last_seen > now() - cfg.onlineWindow;
   const hostView = (device) => ({ ...view(device, null), online: onlineDesktop(device), streamActive: deviceMeta(device).desktopHostActive === true });
 
@@ -749,9 +756,10 @@ function createServer(opts = {}) {
   server.once('close', () => clearInterval(connectSweep));
   server.requestTimeout = 15_000;
   server.dashboardSnapshot = () => {
-    const devices = db.prepare('SELECT id,name,type,created,last_seen,meta FROM devices ORDER BY last_seen DESC,created DESC').all();
+    const devices = db.prepare('SELECT id,name,type,created,last_seen,meta FROM devices').all();
+    const time = now();
     return {
-      name: 'Cobre Server', version: appInfo.version, serverTime: now(), uptimeSeconds: Math.floor(process.uptime()), dataDir: cfg.dataDir,
+      name: 'Cobre Server', version: appInfo.version, serverTime: time, uptimeSeconds: Math.floor(process.uptime()), dataDir: cfg.dataDir,
       secureTransport: Boolean(transport), certificateInfo: transport?.certificateInfo || null,
       apiPort: server.address()?.port || Number(process.env.PORT || 8080),
       lanAddresses: Object.values(os.networkInterfaces()).flat()
@@ -767,16 +775,16 @@ function createServer(opts = {}) {
         clientType: request.client_type, hostName: request.host_name, scopes: JSON.parse(request.scopes),
         createdAt: request.created, expiresAt: request.expires })),
       devices: devices.map((d) => {
-        let meta = {}; try { meta = JSON.parse(d.meta); } catch {}
-        return { id: d.id, name: d.name, type: d.type, createdAt: d.created, lastSeen: d.last_seen || null,
-          online: d.last_seen > now() - cfg.onlineWindow, appVersion: str(meta.appVersion, 32), platform: str(meta.platform, 32),
-          catalogResponseMs: Number.isSafeInteger(meta.catalogResponseMs) ? meta.catalogResponseMs : null,
+        const { meta, present, online, lastSeen } = observeDevice(d, time);
+        return { id: d.id, name: d.name, type: d.type, createdAt: d.created, lastSeen,
+          online, appVersion: str(meta.appVersion, 32), platform: str(meta.platform, 32),
+          catalogResponseMs: present && Number.isSafeInteger(meta.catalogResponseMs) ? meta.catalogResponseMs : null,
           streamLatencyMs: Number.isSafeInteger(meta.streamLatencyMs) ? meta.streamLatencyMs : null,
           streamBytesPerSecond: Number.isSafeInteger(meta.streamBytesPerSecond) ? meta.streamBytesPerSecond : null,
           streamMeasuredAt: Number.isSafeInteger(meta.streamMeasuredAt) ? meta.streamMeasuredAt : null,
-          nowPlaying: d.last_seen > now() - cfg.onlineWindow ? presenceMeta(meta).nowPlaying || null : null,
+          nowPlaying: meta.nowPlaying || null,
           desktopHostActive: meta.desktopHostActive === true };
-      }),
+      }).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0) || b.createdAt - a.createdAt),
     };
   };
   server.createAccount = async (input = {}) => {

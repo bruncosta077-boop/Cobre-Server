@@ -1,5 +1,10 @@
 # Histórico de versões — Cobre Server
 
+## 1.8.2 — presença e reprodução no painel
+
+- O painel usa o mesmo estado de reprodução do Cobre Connect. As mudanças de faixa, pausa e fila vazia aparecem na consulta seguinte.
+- A presença tolera até 75 segundos entre sinais regulares. Medições antigas da resposta do catálogo deixam de entrar na média do painel.
+
 ## 1.8.1 — aviso de atualização
 
 - O painel verifica versões automaticamente ao abrir e avisa uma vez por versão disponível.
