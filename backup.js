@@ -6,6 +6,8 @@ const MAGIC = 'COBRE-SERVER-BACKUP';
 const SCHEMA = 1;
 const MAX_DATABASE_BYTES = 128 * 1024 * 1024;
 const MIN_PASSPHRASE_LENGTH = 12;
+const MAX_CIPHERTEXT_BYTES = Math.ceil(MAX_DATABASE_BYTES / 3) * 4 + 2048;
+const MAX_ARCHIVE_BYTES = Math.ceil(MAX_CIPHERTEXT_BYTES / 3) * 4 + 2048;
 
 function checkPassphrase(passphrase) {
   if (typeof passphrase !== 'string' || passphrase.length < MIN_PASSPHRASE_LENGTH || passphrase.length > 256) {
@@ -22,7 +24,7 @@ function createBackup({ database, secretKey, passphrase, version, createdAt = ne
   const db = Buffer.from(database);
   const key = Buffer.from(secretKey).toString('utf8').trim();
   if (db.length < 16 || db.length > MAX_DATABASE_BYTES || db.subarray(0, 16).toString('binary') !== 'SQLite format 3\0') {
-    throw new Error('O banco de dados da instância não é válido ou excede 512 MB.');
+    throw new Error('O banco de dados da instância não é válido ou excede 128 MB.');
   }
   if (!/^[a-f0-9]{64}$/i.test(key)) throw new Error('A chave de assinatura local está inválida.');
 
@@ -44,7 +46,7 @@ function createBackup({ database, secretKey, passphrase, version, createdAt = ne
 
 function openBackup(envelopeBytes, passphrase) {
   checkPassphrase(passphrase);
-  if (!Buffer.isBuffer(envelopeBytes) || envelopeBytes.length > MAX_DATABASE_BYTES * 1.5) throw new Error('O arquivo de backup é inválido ou excede o limite.');
+  if (!Buffer.isBuffer(envelopeBytes) || envelopeBytes.length > MAX_ARCHIVE_BYTES) throw new Error('O arquivo de backup é inválido ou excede o limite.');
   let envelope;
   try { envelope = JSON.parse(envelopeBytes.toString('utf8')); } catch { throw new Error('O arquivo de backup não é válido.'); }
   if (envelope?.magic !== MAGIC || envelope.schema !== SCHEMA || envelope.kdf !== 'scrypt-32768-8-1' || envelope.cipher !== 'aes-256-gcm') {
@@ -55,7 +57,7 @@ function openBackup(envelopeBytes, passphrase) {
     salt = Buffer.from(envelope.salt, 'base64'); iv = Buffer.from(envelope.iv, 'base64');
     tag = Buffer.from(envelope.tag, 'base64'); ciphertext = Buffer.from(envelope.ciphertext, 'base64');
   } catch { throw new Error('O arquivo de backup está danificado.'); }
-  if (salt.length !== 16 || iv.length !== 12 || tag.length !== 16 || ciphertext.length < 16 || ciphertext.length > MAX_DATABASE_BYTES * 1.2) {
+  if (salt.length !== 16 || iv.length !== 12 || tag.length !== 16 || ciphertext.length < 16 || ciphertext.length > MAX_CIPHERTEXT_BYTES) {
     throw new Error('O arquivo de backup está danificado ou excede o limite.');
   }
   let payload;
@@ -75,4 +77,4 @@ function openBackup(envelopeBytes, passphrase) {
   return { database, secretKey: Buffer.from(payload.secretKey, 'utf8'), version: String(payload.version || ''), createdAt: String(payload.createdAt || '') };
 }
 
-module.exports = { createBackup, openBackup, MIN_PASSPHRASE_LENGTH, MAX_DATABASE_BYTES };
+module.exports = { createBackup, openBackup, checkPassphrase, MIN_PASSPHRASE_LENGTH, MAX_DATABASE_BYTES, MAX_ARCHIVE_BYTES };

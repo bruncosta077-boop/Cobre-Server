@@ -1,5 +1,10 @@
 # Histórico de versões — Cobre Server
 
+## 1.13.0 — Cópias de segurança automáticas
+
+- Programe cópias criptografadas diárias, com até sete arquivos na pasta escolhida. O agendamento cria e verifica a primeira cópia na hora.
+- O painel mostra a última cópia válida e sinaliza falhas de armazenamento. As cópias podem ser restauradas pelo mesmo fluxo do backup manual.
+
 ## 1.12.0 — Cobre Jam
 
 - Uma TV autorizada abre uma sala com convite temporário. Celulares convidados buscam músicas e sugerem faixas para tocar na TV.

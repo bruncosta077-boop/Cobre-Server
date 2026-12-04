@@ -472,13 +472,35 @@ installUpdateButton.addEventListener('click', async () => {
 });
 
 let backupMode = 'export';
+function showBackupSchedule(plan) {
+  if (!plan) return;
+  $('backup-auto-enable').textContent = plan.enabled ? 'Alterar agendamento…' : 'Agendar cópias diárias…';
+  $('backup-auto-disable').hidden = !plan.enabled;
+  const date = plan.lastValidAt ? new Date(plan.lastValidAt).toLocaleString('pt-BR') : '';
+  const current = plan.enabled ? (date ? 'Última cópia válida em ' + date + '.' : 'Aguardando cópia válida.') : 'Cópias diárias desativadas.';
+  $('backup-auto-status').textContent = [current, plan.folder, plan.error].filter(Boolean).join(' · ');
+}
+async function refreshBackupSchedule() {
+  try { showBackupSchedule(await window.cobreApp?.backupSchedule()); }
+  catch { $('backup-auto-status').textContent = 'Não foi possível ler o agendamento.'; }
+}
+$('backup-auto-enable').addEventListener('click', () => openBackupDialog('schedule'));
+$('backup-auto-disable').addEventListener('click', async () => {
+  try { showBackupSchedule(await window.cobreApp?.disableBackupSchedule()); }
+  catch { $('backup-auto-status').textContent = 'Não foi possível desativar o agendamento.'; }
+});
+refreshBackupSchedule();
+window.setInterval(() => { if (!document.hidden) refreshBackupSchedule(); }, 60_000);
 function openBackupDialog(mode) {
   backupMode = mode;
-  $('backup-title').textContent = mode === 'export' ? 'Salvar cópia criptografada' : 'Restaurar cópia';
-  $('backup-description').textContent = mode === 'export'
+  $('backup-title').textContent = mode === 'schedule' ? 'Cópias criptografadas diárias'
+    : mode === 'export' ? 'Salvar cópia criptografada' : 'Restaurar cópia';
+  $('backup-description').textContent = mode === 'schedule'
+    ? 'Escolha uma senha e a pasta das cópias. O Server guarda até sete cópias desta rotina enquanto estiver aberto.'
+    : mode === 'export'
     ? 'Crie uma senha com pelo menos 12 caracteres. Você precisará dela para restaurar este arquivo.'
     : 'Informe a senha usada ao criar o arquivo. O Cobre valida o backup antes de alterar os dados.';
-  $('backup-confirm-wrap').hidden = mode !== 'export';
+  $('backup-confirm-wrap').hidden = mode === 'restore';
   $('backup-passphrase').value = '';
   $('backup-confirm').value = '';
   $('backup-status').textContent = '';
@@ -498,10 +520,16 @@ $('backup-form').addEventListener('submit', async (event) => {
   const status = $('backup-status');
   const submit = $('backup-submit');
   if (passphrase.length < 12) { status.textContent = 'A senha precisa ter pelo menos 12 caracteres.'; status.classList.add('error'); return; }
-  if (backupMode === 'export' && passphrase !== $('backup-confirm').value) { status.textContent = 'As senhas não coincidem.'; status.classList.add('error'); return; }
+  if (backupMode !== 'restore' && passphrase !== $('backup-confirm').value) { status.textContent = 'As senhas não coincidem.'; status.classList.add('error'); return; }
   submit.disabled = true;
   status.textContent = backupMode === 'export' ? 'Preparando a cópia criptografada…' : 'Validando a cópia…';
   try {
+    if (backupMode === 'schedule') {
+      const plan = await window.cobreApp?.enableBackupSchedule(passphrase);
+      if (plan) { showBackupSchedule(plan); closeBackupDialog(); }
+      else status.textContent = 'Nenhuma pasta selecionada.';
+      return;
+    }
     const result = backupMode === 'export'
       ? await window.cobreApp?.exportBackup(passphrase)
       : await window.cobreApp?.restoreBackup(passphrase);

@@ -5,10 +5,11 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
-const { app, BrowserWindow, dialog, ipcMain, shell, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, shell, Tray, Menu, nativeImage, safeStorage } = require('electron');
 const { createServer } = require('./server');
 const { createDashboard } = require('./dashboard');
-const { createBackup, openBackup } = require('./backup');
+const { createBackup, openBackup, MAX_ARCHIVE_BYTES } = require('./backup');
+const { createAutomaticBackups } = require('./backup-schedule');
 const { checkForUpdate, prepareUpdate, verifyDownloadedUpdate, cleanupTemporaryInstallers } = require('./update');
 const { validateTlsPair, readConfiguredTlsPair, saveTlsPair, removeTlsPair } = require('./tls-config');
 
@@ -22,6 +23,14 @@ let mainWindow;
 let tray;
 let quitting = false;
 let preparedUpdate = null;
+let automaticBackups;
+let backupTimer;
+
+function secureBackupStorage() {
+  if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') {
+    throw new Error('O armazenamento seguro do sistema está indisponível.');
+  }
+}
 
 app.setName('Cobre Server');
 app.setAppUserModelId('app.cobre.server');
@@ -182,6 +191,18 @@ ipcMain.handle('cobre:tls-disable', async (event) => {
   return true;
 });
 
+ipcMain.handle('cobre:backup-schedule-status', () => automaticBackups?.state());
+ipcMain.handle('cobre:backup-schedule-enable', async (_event, passphrase) => {
+  secureBackupStorage();
+  const selected = await dialog.showOpenDialog(mainWindow, {
+    title: 'Escolher onde guardar as cópias diárias do Cobre Server',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (selected.canceled || !selected.filePaths[0]) return null;
+  return automaticBackups.enable(selected.filePaths[0], passphrase);
+});
+ipcMain.handle('cobre:backup-schedule-disable', () => automaticBackups.disable());
+
 ipcMain.handle('cobre:backup-export', async (_event, passphrase) => {
   const result = await dialog.showSaveDialog(mainWindow, {
     title: 'Salvar cópia de segurança do Cobre Server',
@@ -211,7 +232,7 @@ ipcMain.handle('cobre:backup-restore', async (_event, passphrase) => {
   if (result.canceled || !result.filePaths[0]) return false;
   const backupPath = result.filePaths[0];
   const stat = fs.statSync(backupPath);
-  if (stat.size > 200 * 1024 * 1024) throw new Error('O arquivo de backup excede o limite de 200 MB.');
+  if (stat.size > MAX_ARCHIVE_BYTES) throw new Error('O arquivo de backup excede o limite permitido.');
   const restored = openBackup(fs.readFileSync(backupPath), passphrase);
   const staging = fs.mkdtempSync(path.join(dataDirectory, '.restore-'));
   const candidateDb = path.join(staging, 'cobre-id.db');
@@ -325,6 +346,15 @@ async function start() {
     apiServer.close(); apiServer.close_db();
     throw error;
   }
+  automaticBackups = createAutomaticBackups({
+    dataDirectory, version: app.getVersion(),
+    makeSnapshot: (destination) => apiServer.createDatabaseSnapshot(destination),
+    protect: (password) => { secureBackupStorage(); return safeStorage.encryptString(password).toString('base64'); },
+    unprotect: (encrypted) => { secureBackupStorage(); return safeStorage.decryptString(Buffer.from(encrypted, 'base64')); },
+  });
+  backupTimer = setInterval(() => automaticBackups.tick(), 60_000);
+  backupTimer.unref();
+  setImmediate(() => { if (!quitting) automaticBackups.tick(); });
   try { createTray(); } catch (error) { console.warn('Ícone da área de notificação indisponível:', error.message); }
   if (!process.argv.includes('--background')) createWindow();
 }
@@ -332,6 +362,7 @@ async function start() {
 function closeServices() {
   if (quitting) return;
   quitting = true;
+  clearInterval(backupTimer);
   if (dashboardServer?.listening) dashboardServer.close();
   if (apiServer?.listening) apiServer.close();
   if (apiServer) { try { apiServer.close_db(); } catch {} }

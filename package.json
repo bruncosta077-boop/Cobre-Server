@@ -1,6 +1,6 @@
 {
   "name": "cobre-server",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "license": "UNLICENSED",
   "private": true,
   "description": "Aplicativo desktop do Cobre Server para identidade, dispositivos, presença e diagnóstico do ecossistema Cobre.",
@@ -42,6 +42,7 @@
       "electron-main.js",
       "preload.js",
       "backup.js",
+      "backup-schedule.js",
       "update.js",
       "tls-config.js",
       "package.json"
