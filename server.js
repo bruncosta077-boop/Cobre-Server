@@ -2,6 +2,7 @@
 const { createHandoffs, idPattern: connectIdPattern } = require('./connect-handoff');
 const { createCollections } = require('./collections');
 const { createLibraryEdits } = require('./library-edits');
+const { createJam } = require('./jam');
 // Cobre ID — servidor de contas, dispositivos, sessões, presença e pareamento por código (v0.2).
 // Sem dependências externas: Node >= 22.13 (node:sqlite embutido).
 // HTTPS opcional: o processo principal importa o certificado configurado e não abre HTTP em paralelo.
@@ -239,6 +240,7 @@ function createServer(opts = {}) {
   const isReceiver = (d) => d && (d.type === 'mobile' || d.type === 'tv');
   const connectSweep = setInterval(() => {
     handoffs.sweep();
+    jam.sweep();
     for (const [id, state] of connectSessions) {
       const retainUntil = Math.max(state.libraryId ? state.seen + 55_000 : state.expiresAt, state.command?.until || 0);
       if (retainUntil <= now()) connectSessions.delete(id);
@@ -389,6 +391,7 @@ function createServer(opts = {}) {
   const collections = createCollections({ db, now, transaction, error: (...args) => new HttpError(...args) });
 
   const libraryEdits = createLibraryEdits({ db, transaction, error: (...args) => new HttpError(...args) });
+  const jam = createJam({ now, device: (id) => q.device.get(id), libraryOf: connectLibrary, error: (...args) => new HttpError(...args) });
   const routes = {
     'GET /health': async () => [200, { ok: true }],
 
@@ -467,6 +470,10 @@ function createServer(opts = {}) {
       const a = auth(req);
       return [200, { devices: q.devicesOf.all(a.uid).map((d) => view(d, a.did)) }];
     },
+
+    'POST /v1/jam/host': async (req, body) => [200, jam.host(auth(req), body)],
+    'POST /v1/jam/join': async (req, body) => [200, jam.join(ipOf(req), body)],
+    'POST /v1/jam/guest': async (req, body) => [200, jam.guest(req.headers.authorization, body)],
 
     'POST /v1/library-edits': async (req, body) => {
       const a = auth(req);
@@ -775,8 +782,9 @@ function createServer(opts = {}) {
       }
       if (!handler) throw new HttpError(404, 'not_found', 'Rota não encontrada.');
       const metadataUpload = req.method === 'POST' && url.pathname === '/v1/library-edits';
-      if (metadataUpload) auth(req);
-      const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req, metadataUpload ? 220 * 1024 : undefined);
+      const jamHost = req.method === 'POST' && url.pathname === '/v1/jam/host';
+      if (metadataUpload || jamHost) auth(req);
+      const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req, metadataUpload ? 220 * 1024 : jamHost ? 180 * 1024 : undefined);
       const [status, out] = await handler(req, body);
       send(res, status, out);
     } catch (e) {

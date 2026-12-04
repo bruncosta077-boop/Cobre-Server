@@ -1,5 +1,10 @@
 # Histórico de versões — Cobre Server
 
+## 1.12.0 — Cobre Jam
+
+- Uma TV autorizada abre uma sala com convite temporário. Celulares convidados buscam músicas e sugerem faixas para tocar na TV.
+- Sala, busca e fila existem somente durante a sessão. O Server coordena as sugestões e o áudio continua saindo do Desktop.
+
 ## 1.11.0 — Correções da biblioteca
 
 - A Conta Cobre guarda correções de metadados e capas por computador e edição. O Mobile publica as alterações do lote; o Desktop autorizado distribui a biblioteca atualizada.

@@ -1,6 +1,6 @@
 {
   "name": "cobre-server",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "license": "UNLICENSED",
   "private": true,
   "description": "Aplicativo desktop do Cobre Server para identidade, dispositivos, presença e diagnóstico do ecossistema Cobre.",
@@ -34,6 +34,7 @@
       "connect-handoff.js",
       "collections.js",
       "library-edits.js",
+      "jam.js",
       "icon.png",
       "icon.ico",
       "dashboard.js",
