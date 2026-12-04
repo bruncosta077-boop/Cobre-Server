@@ -1,6 +1,7 @@
 'use strict';
 const { createHandoffs, idPattern: connectIdPattern } = require('./connect-handoff');
 const { createCollections } = require('./collections');
+const { createLibraryEdits } = require('./library-edits');
 // Cobre ID — servidor de contas, dispositivos, sessões, presença e pareamento por código (v0.2).
 // Sem dependências externas: Node >= 22.13 (node:sqlite embutido).
 // HTTPS opcional: o processo principal importa o certificado configurado e não abre HTTP em paralelo.
@@ -284,9 +285,9 @@ function createServer(opts = {}) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers });
     res.end(body);
   };
-  const readBody = (req) => new Promise((ok, no) => {
+  const readBody = (req, limit = 16 * 1024) => new Promise((ok, no) => {
     let n = 0; const ch = [];
-    req.on('data', (c) => { n += c.length; if (n > 16 * 1024) { no(new HttpError(413, 'too_large', 'Requisição grande demais.')); req.destroy(); } else ch.push(c); });
+    req.on('data', (c) => { n += c.length; if (n > limit) { no(new HttpError(413, 'too_large', 'Requisição grande demais.')); req.destroy(); } else ch.push(c); });
     req.on('end', () => {
       try {
         const value = ch.length ? JSON.parse(Buffer.concat(ch).toString()) : {};
@@ -387,6 +388,7 @@ function createServer(opts = {}) {
   const hostView = (device) => ({ ...view(device, null), online: onlineDesktop(device), streamActive: deviceMeta(device).desktopHostActive === true });
   const collections = createCollections({ db, now, transaction, error: (...args) => new HttpError(...args) });
 
+  const libraryEdits = createLibraryEdits({ db, transaction, error: (...args) => new HttpError(...args) });
   const routes = {
     'GET /health': async () => [200, { ok: true }],
 
@@ -464,6 +466,16 @@ function createServer(opts = {}) {
     'GET /v1/devices': async (req) => {
       const a = auth(req);
       return [200, { devices: q.devicesOf.all(a.uid).map((d) => view(d, a.did)) }];
+    },
+
+    'POST /v1/library-edits': async (req, body) => {
+      const a = auth(req);
+      const device = q.device.get(a.did);
+      const host = connectLibrary(device, body.hostId, body.grantId);
+      if (!host || host !== body.hostId || !['desktop', 'mobile'].includes(device.type)) {
+        throw new HttpError(403, 'metadata_forbidden', 'Esta biblioteca exige autorização do Desktop.');
+      }
+      return [200, libraryEdits(a.uid, host, device, body)];
     },
 
     'POST /v1/collection': async (req, body) => {
@@ -762,7 +774,9 @@ function createServer(opts = {}) {
         };
       }
       if (!handler) throw new HttpError(404, 'not_found', 'Rota não encontrada.');
-      const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req);
+      const metadataUpload = req.method === 'POST' && url.pathname === '/v1/library-edits';
+      if (metadataUpload) auth(req);
+      const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req, metadataUpload ? 220 * 1024 : undefined);
       const [status, out] = await handler(req, body);
       send(res, status, out);
     } catch (e) {

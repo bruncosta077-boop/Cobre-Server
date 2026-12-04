@@ -80,6 +80,27 @@ test('sincroniza a coleção somente com aparelhos autorizados e preserva a bibl
   assert.equal(fresh.playback.positionMs, 11727);
   await call('/v1/hosts/' + hostId + '/access-grants/' + tvGrant, desktop, undefined, 'DELETE');
   assert.equal((await sync(tv, tvGrant, {}))[0], 403);
+
+  const edit = (device, grantId, body) => call('/v1/library-edits', device, { hostId, grantId, ...body });
+  const edition = 'a'.repeat(64);
+  const key = 'track:12';
+  const change = { key, value: { edition, year: 1992, disc: 1, number: 7 } };
+  const write = (device, grant, base, ...changes) => edit(device, grant, { action: 'write', base, changes });
+  const snapshot = (device, grantId, known) => edit(device, grantId, { action: 'snapshot', known });
+  assert.equal((await write(tv, tvGrant, 0, change))[0], 403);
+  assert.equal((await write(stranger, mobileGrant, 0, change))[0], 403);
+  assert.equal((await write(mobile, mobileGrant, 0, { key, value: { edition: [edition], year: 1992 } }))[0], 400);
+  assert.equal((await write(mobile, mobileGrant, 0, { key: 'cover:' + edition, value: { jpeg: 'bmFvLWUtanBlZw==' } }))[0], 400);
+  assert.deepEqual(await write(mobile, mobileGrant, 0, change), [200, { revision: 1 }]);
+  assert.equal((await write(mobile, mobileGrant, 0, change))[0], 409);
+  assert.deepEqual(await snapshot(desktop, undefined), [200, { revision: 1, rows: [change] }]);
+  assert.deepEqual(await snapshot(desktop, undefined, 1), [200, { revision: 1, unchanged: true }]);
+  assert.deepEqual(await write(mobile, mobileGrant, 1, change), [200, { revision: 1 }]);
+  assert.deepEqual(await write(mobile, mobileGrant, 1, { key, value: null }), [200, { revision: 2 }]);
+  assert.deepEqual(await snapshot(desktop, undefined), [200, { revision: 2, rows: [] }]);
+  await call('/v1/hosts/' + hostId + '/access-grants/' + mobileGrant, desktop, undefined, 'DELETE');
+  assert.equal((await write(mobile, mobileGrant, 2, change))[0], 403);
+
   await call('/v1/logout', desktop, {});
   desktop = await sign('desktop');
   assert.notEqual(desktop.device.id, hostId);

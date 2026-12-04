@@ -1,5 +1,10 @@
 # Histórico de versões — Cobre Server
 
+## 1.11.0 — Correções da biblioteca
+
+- A Conta Cobre guarda correções de metadados e capas por computador e edição. O Mobile publica as alterações do lote; o Desktop autorizado distribui a biblioteca atualizada.
+- Revisões impedem que duas operações concorrentes sobrescrevam a mesma atualização. Arquivos de áudio continuam na origem.
+
 ## 1.10.0 — Conexão e reprodução
 
 - Reenvia comandos do Connect até a confirmação em Mobile e TV compatíveis, usando o mesmo identificador para evitar repetição.
