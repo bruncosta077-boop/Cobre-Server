@@ -42,3 +42,33 @@ test('only the approved computer can open the mobile share, including after rene
   devices.delete(desktop.did);
   assert.deepEqual(directory.list(desktop).sources, []);
 });
+
+test('a mobile can authorize a paired TV without exposing the library to other devices', () => {
+  const uid = randomUUID();
+  const phone = { did: randomUUID(), uid };
+  const tv = { did: randomUUID(), uid };
+  const pc = { did: randomUUID(), uid };
+  const guest = { did: randomUUID(), uid: randomUUID() };
+  const devices = new Map([
+    [phone.did, { user_id: uid, type: 'mobile', name: 'Celular' }],
+    [tv.did, { user_id: uid, type: 'tv' }],
+    [pc.did, { user_id: uid, type: 'desktop' }],
+    [guest.did, { user_id: guest.uid, type: 'tv' }],
+  ]);
+  class HttpError extends Error { constructor(status) { super(); this.status = status; } }
+  const directory = createMobileLibrary(() => 50_000, id => devices.get(id), HttpError);
+  const share = {
+    instance: randomUUID(), host: '10.0.0.4', port: 18176, token: 'b'.repeat(64),
+    cert: new X509Certificate(rootCertificates[0]).raw.toString('base64'),
+  };
+  assert.throws(() => directory.publish(phone, { ...share, targetId: guest.did }), { status: 403 });
+  assert.throws(() => directory.publish(phone, { ...share, desktopId: tv.did }), { status: 403 });
+  directory.publish(phone, { ...share, desktopId: pc.did });
+  directory.publish(phone, { ...share, targetId: tv.did });
+  assert.deepEqual(directory.list(tv).sources, [{ id: phone.did, name: 'Celular' }]);
+  assert.equal(directory.grant(tv, { id: phone.did }).token, share.token);
+  assert.throws(() => directory.grant(pc, { id: phone.did }), { status: 404 });
+  assert.throws(() => directory.grant(guest, { id: phone.did }), { status: 404 });
+  devices.delete(tv.did);
+  assert.deepEqual(directory.list(tv).sources, []);
+});

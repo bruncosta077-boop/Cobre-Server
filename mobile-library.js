@@ -9,23 +9,25 @@ const tokenPattern = /^[0-9a-f]{64}$/;
 function createMobileLibrary(now, getDevice, HttpError) {
   const shares = new Map();
   const fail = (status, code, message) => { throw new HttpError(status, code, message); };
-  function deviceOf(id, user, type) {
+  function deviceOf(id, user, ...types) {
     if (typeof id !== 'string' || !idPattern.test(id)) return null;
     const device = getDevice(id);
-    return device?.user_id === user && device.type === type ? device : null;
+    return device?.user_id === user && types.includes(device.type) ? device : null;
   }
   function current(id) {
     const share = shares.get(id);
     if (share && share.expires > now() && deviceOf(id, share.uid, 'mobile') &&
-        deviceOf(share.desktopId, share.uid, 'desktop')) return share;
+        deviceOf(share.targetId, share.uid, 'desktop', 'tv')) return share;
     shares.delete(id);
     return null;
   }
   return {
     publish(account, body) {
       const { did, uid } = account;
-      if (!deviceOf(did, uid, 'mobile') || !deviceOf(body.desktopId, uid, 'desktop')) {
-        return fail(403, 'mobile_library_forbidden', 'Escolha um Desktop vinculado à mesma conta Cobre ID.');
+      const targetId = body.targetId ?? body.desktopId;
+      const target = body.targetId == null ? deviceOf(targetId, uid, 'desktop') : deviceOf(targetId, uid, 'desktop', 'tv');
+      if (!deviceOf(did, uid, 'mobile') || !target) {
+        return fail(403, 'mobile_library_forbidden', 'Escolha um computador ou TV vinculados à mesma conta Cobre ID.');
       }
       const host = typeof body.host === 'string' ? body.host : '';
       const [a, b] = host.split('.').map(Number);
@@ -40,7 +42,7 @@ function createMobileLibrary(now, getDevice, HttpError) {
       catch { return fail(400, 'bad_mobile_library_cert', 'O certificado do celular é inválido.'); }
       for (const id of shares.keys()) current(id);
       shares.set(did, {
-        id: did, uid, desktopId: body.desktopId, instance: body.instance,
+        id: did, uid, targetId, instance: body.instance,
         origin: `https://${host}:${body.port}`, cert: body.cert, token: body.token, expires: now() + 60_000,
       });
       return { ok: true };
@@ -53,14 +55,14 @@ function createMobileLibrary(now, getDevice, HttpError) {
       const sources = [];
       for (const id of shares.keys()) {
         const share = current(id);
-        if (share?.uid === uid && share.desktopId === did) sources.push({ id, name: getDevice(id).name });
+        if (share?.uid === uid && share.targetId === did) sources.push({ id, name: getDevice(id).name });
       }
       return { sources };
     },
     grant({ did, uid }, { id }) {
       const share = current(id);
-      if (share?.uid !== uid || share.desktopId !== did) {
-        return fail(404, 'mobile_library_offline', 'A biblioteca do celular não está disponível para este computador.');
+      if (share?.uid !== uid || share.targetId !== did) {
+        return fail(404, 'mobile_library_offline', 'A biblioteca do celular não está disponível para este aparelho.');
       }
       const { origin, cert, token, instance } = share;
       return { origin, cert, token, instance };

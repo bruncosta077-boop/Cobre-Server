@@ -1,5 +1,10 @@
 # Histórico de versões — Cobre Server
 
+## 1.15.0 — Biblioteca do celular na TV
+
+- O Mobile pode autorizar uma TV vinculada à mesma conta Cobre ID. O Server libera o catálogo somente para o aparelho escolhido.
+- O pareamento e o compartilhamento do Desktop continuam compatíveis com as versões anteriores.
+
 ## 1.14.1 — Publicação do compartilhamento
 
 - Os pacotes Windows desta versão incluem a biblioteca compartilhada pelo celular. O processo de publicação separa a auditoria das dependências distribuídas da auditoria das ferramentas de empacotamento.
