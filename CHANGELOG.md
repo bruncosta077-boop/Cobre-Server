@@ -1,5 +1,11 @@
 # Histórico de versões — Cobre Server
 
+## 1.14.0 — Biblioteca compartilhada pelo celular
+
+- O Cobre ID localiza bibliotecas compartilhadas pelo celular e libera o acesso ao Desktop escolhido da mesma conta.
+- O anúncio é temporário e sai de circulação quando o celular para de compartilhar. Áudio e capas trafegam diretamente do celular para o computador por HTTPS.
+- A API de compartilhamento do Desktop para Mobile e TV permanece compatível com as versões anteriores.
+
 ## 1.13.0 — Cópias de segurança automáticas
 
 - Programe cópias criptografadas diárias, com até sete arquivos na pasta escolhida. O agendamento cria e verifica a primeira cópia na hora.

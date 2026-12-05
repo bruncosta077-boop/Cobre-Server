@@ -3,6 +3,7 @@ const { createHandoffs, idPattern: connectIdPattern } = require('./connect-hando
 const { createCollections } = require('./collections');
 const { createLibraryEdits } = require('./library-edits');
 const { createJam } = require('./jam');
+const { createMobileLibrary } = require('./mobile-library');
 // Cobre ID — servidor de contas, dispositivos, sessões, presença e pareamento por código (v0.2).
 // Sem dependências externas: Node >= 22.13 (node:sqlite embutido).
 // HTTPS opcional: o processo principal importa o certificado configurado e não abre HTTP em paralelo.
@@ -392,7 +393,12 @@ function createServer(opts = {}) {
 
   const libraryEdits = createLibraryEdits({ db, transaction, error: (...args) => new HttpError(...args) });
   const jam = createJam({ now, device: (id) => q.device.get(id), libraryOf: connectLibrary, error: (...args) => new HttpError(...args) });
+  const mobileLibrary = createMobileLibrary(now, (id) => q.device.get(id), HttpError);
   const routes = {
+    'GET /v1/mobile-library': async (req) => [200, mobileLibrary.list(auth(req))],
+    'PUT /v1/mobile-library': async (req, body) => [200, mobileLibrary.publish(auth(req), body)],
+    'POST /v1/mobile-library/stop': async (req, body) => [200, mobileLibrary.stop(auth(req), body)],
+    'POST /v1/mobile-library/grant': async (req, body) => [200, mobileLibrary.grant(auth(req), body)],
     'GET /health': async () => [200, { ok: true }],
 
     'POST /v1/register': async (req, body) => {

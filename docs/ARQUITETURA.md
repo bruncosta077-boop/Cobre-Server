@@ -16,6 +16,12 @@ O serviço registra contas e dispositivos, autentica clientes, renova e revoga s
 
 O serviço local do Desktop responde em sua porta LAN própria e valida as concessões do Server nas rotas protegidas. A aprovação cria consentimento revogável de 30 dias; Mobile e TV recebem tokens curtos e os renovam com a sessão Cobre ID enquanto o consentimento estiver ativo. A biblioteca, as capas e o áudio seguem diretamente do Desktop ao Mobile ou à TV; o Server não recebe arquivos. A TV 0.5.0 acrescenta presença periódica e métricas agregadas de stream; código e CI passam, mas ainda não houve validação em televisão física.
 
+### Quando o celular é a fonte
+
+O Mobile publica a biblioteca temporária com `PUT /v1/mobile-library` depois que o usuário escolhe a pasta e o Desktop autorizado. O Server aceita apenas um Desktop da mesma conta e um endereço IPv4 privado. A publicação expira em um minuto e é renovada pelo celular a cada 15 segundos.
+
+O Desktop lista as fontes em `GET /v1/mobile-library` e obtém o endereço e a credencial em `POST /v1/mobile-library/grant`. O catálogo paginado, as miniaturas e os intervalos de áudio seguem por HTTPS entre os aparelhos. O Desktop confere o certificado informado pelo Cobre ID e envia a credencial em cabeçalho. Parar no celular fecha as conexões e remove o anúncio em `POST /v1/mobile-library/stop`. As rotas de acesso à biblioteca do Desktop continuam disponíveis aos clientes anteriores.
+
 O Cobre Server é um aplicativo desktop Electron. A janela usa o painel local em `127.0.0.1:8788`, iniciado junto da API. Fechar a janela mantém os serviços ativos na área de notificação; o início com o Windows pode ser habilitado nas configurações. O painel consulta contas e presença sem expor a interface administrativa à rede. A métrica de resposta mede a chamada local à API; não é latência do streaming. Taxa e latência inicial são medidas pelo cliente que recebe o áudio e reportadas no heartbeat; o painel deve mostrar a idade e a origem (Mobile ou TV). A interface exporta e restaura a base e a chave em um arquivo autenticado e criptografado por senha.
 
 A partir da 0.5.0-beta.5, Configurações pode importar um certificado e uma chave privada PEM; ambos são conferidos antes de salvar. Quando configurado, o serviço atende somente por HTTPS na porta da API, sem manter HTTP paralelo. A confiança continua sendo responsabilidade do certificado e do sistema operacional do cliente; certificados autoassinados não são aceitos automaticamente. Desativar HTTPS volta explicitamente para HTTP.
