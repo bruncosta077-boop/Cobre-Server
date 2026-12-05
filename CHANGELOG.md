@@ -1,5 +1,9 @@
 # Histórico de versões — Cobre Server
 
+## 1.14.1 — Publicação do compartilhamento
+
+- Os pacotes Windows desta versão incluem a biblioteca compartilhada pelo celular. O processo de publicação separa a auditoria das dependências distribuídas da auditoria das ferramentas de empacotamento.
+
 ## 1.14.0 — Biblioteca compartilhada pelo celular
 
 - O Cobre ID localiza bibliotecas compartilhadas pelo celular e libera o acesso ao Desktop escolhido da mesma conta.

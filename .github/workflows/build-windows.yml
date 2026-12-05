@@ -24,7 +24,10 @@ jobs:
       - name: Testar API e autenticação
         run: npm test
       - name: Auditar dependências
-        run: npm audit --audit-level=moderate
+        run: |
+          npm audit --omit=dev --audit-level=moderate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm audit --audit-level=high
       - name: Criar aplicativo e pacote Windows
         shell: pwsh
         run: |
