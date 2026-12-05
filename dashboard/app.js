@@ -272,6 +272,41 @@ async function refresh() {
 }
 
 organizeCentral();
+if (window.cobreApp?.lastFmStatus) {
+  const card = document.createElement('section');
+  card.className = 'panel settings-card';
+  card.innerHTML = `
+    <h2>Last.fm</h2>
+    <p class="settings-copy">Salve as credenciais de aplicativo. Depois, vincule a conta pelo QR em Configurações → Replay e Last.fm na TV.</p>
+    <form class="account-form">
+      <label>Chave da API<input name="apiKey" maxlength="32" pattern="[a-fA-F0-9]{32}" autocomplete="off" required></label>
+      <label>Segredo compartilhado<input name="apiSecret" type="password" maxlength="32" pattern="[a-fA-F0-9]{32}" autocomplete="off" required></label>
+      <button type="submit" class="secondary-button">Salvar Last.fm</button>
+      <p class="settings-copy" role="status" aria-live="polite"></p>
+    </form>`;
+  document.querySelector('#page-settings .settings-grid').append(card);
+  const form = card.querySelector('form');
+  const info = form.querySelector('[role=status]');
+  const inputs = form.elements;
+  window.cobreApp.lastFmStatus().then(({ configured }) => {
+    info.textContent = configured ? 'Configurado. O QR está disponível na TV.' : 'Credenciais aguardando configuração.';
+  }).catch(() => { info.textContent = 'Status do Last.fm indisponível.'; });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+      await window.cobreApp.saveLastFm(inputs.apiKey.value, inputs.apiSecret.value);
+      form.reset();
+      info.textContent = 'Credenciais salvas. Vincule a conta na TV.';
+    } catch {
+      info.textContent = 'Não foi possível salvar. Confira as credenciais e o armazenamento seguro do Windows.';
+    } finally {
+      inputs.apiSecret.value = '';
+      button.disabled = false;
+    }
+  });
+}
 document.querySelectorAll('.nav-item').forEach((item) => item.addEventListener('click', () => showPage(item.dataset.page)));
 document.querySelectorAll('[data-go]').forEach((item) => item.addEventListener('click', () => showPage(item.dataset.go)));
 document.querySelectorAll('.filter').forEach((item) => item.addEventListener('click', () => {

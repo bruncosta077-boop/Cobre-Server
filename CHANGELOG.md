@@ -1,5 +1,10 @@
 # Histórico de versões — Cobre Server
 
+## 1.17.0 — Last.fm pelo painel
+
+- Cadastre as credenciais do aplicativo em **Configurações → Last.fm**. O Server usa a proteção do sistema e aplica as alterações sem reiniciar o serviço.
+- Uma TV vinculada informa o que está tocando ao Last.fm e pode consultar a fila pendente e o horário do último envio confirmado.
+
 ## 1.16.0 — Connect, Jam e Replay entre aparelhos
 
 - A TV autorizada pode abrir um Jam com a biblioteca do celular e transferir a fila de reprodução com ele. O Mobile pode controlar a TV atualizada pela mesma Conta Cobre.

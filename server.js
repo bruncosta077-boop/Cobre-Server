@@ -405,7 +405,7 @@ function createServer(opts = {}) {
   const jam = createJam({ now, device: (id) => q.device.get(id), libraryOf: playbackLibrary, error: (...args) => new HttpError(...args) });
   const replay = createReplay({ db, now, secret: SECRET, error: (...args) => new HttpError(...args),
     apiKey: opts.lastFmKey ?? process.env.COBRE_LASTFM_API_KEY, apiSecret: opts.lastFmSecret ?? process.env.COBRE_LASTFM_API_SECRET,
-    fetchApi: opts.lastFmFetch });
+    fetchApi: opts.lastFmFetch, credentials: opts.lastFmCredentials });
   const routes = {
     'GET /v1/mobile-library': async (req) => [200, mobileLibrary.list(auth(req))],
     'PUT /v1/mobile-library': async (req, body) => [200, mobileLibrary.publish(auth(req), body)],

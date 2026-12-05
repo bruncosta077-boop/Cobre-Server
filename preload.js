@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('cobreApp', {
   openDataFolder: () => ipcRenderer.invoke('cobre:open-data-folder'),
   startupSettings: () => ipcRenderer.invoke('cobre:startup-settings'),
   setStartupEnabled: (enabled) => ipcRenderer.invoke('cobre:set-startup', enabled),
+  lastFmStatus: () => ipcRenderer.invoke('cobre:lastfm-status'),
+  saveLastFm: (key, secret) => ipcRenderer.invoke('cobre:lastfm-save', key, secret),
   backupSchedule: () => ipcRenderer.invoke('cobre:backup-schedule-status'),
   enableBackupSchedule: (passphrase) => ipcRenderer.invoke('cobre:backup-schedule-enable', passphrase),
   disableBackupSchedule: () => ipcRenderer.invoke('cobre:backup-schedule-disable'),

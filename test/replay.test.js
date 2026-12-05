@@ -55,7 +55,7 @@ test('Last.fm link keeps its session private and scrobbles a TV track only after
     const pending = await replay.handle(account, { action: 'lastfm-start' });
     assert.equal(new URL(pending.url).hostname, 'www.last.fm');
     assert.deepEqual(await replay.handle(account, { action: 'lastfm-finish' }), {
-      enabled: false, lastFmAvailable: true, lastFmName: 'listener',
+      enabled: false, lastFmAvailable: true, lastFmName: 'listener', lastFmPending: 0, lastFmLastSent: null,
     });
     const saved = db.prepare('SELECT lastfm_session FROM replay_preferences').get().lastfm_session;
     assert.ok(saved && !saved.includes('test-private-session'));
@@ -65,11 +65,13 @@ test('Last.fm link keeps its session private and scrobbles a TV track only after
       time += 2000;
     }
     const play = calls.find((params) => params.get('method') === 'track.scrobble');
+    assert.equal(calls.filter((params) => params.get('method') === 'track.updateNowPlaying').length, 1);
     assert.equal(play.get('artist[0]'), 'Banda');
     assert.equal(play.get('sk'), 'test-private-session');
     assert.match(play.get('api_sig'), /^[a-f0-9]{32}$/);
     assert.equal((await replay.handle(account, { action: 'summary', year: 2026 })).summary.plays, 0);
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(db.prepare('SELECT count(*) AS count FROM replay_scrobbles').get().count, 0);
+    assert.ok((await replay.handle(account, { action: 'summary', year: 2026 })).lastFmLastSent > 0);
   } finally { db.close(); }
 });

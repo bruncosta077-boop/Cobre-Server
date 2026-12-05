@@ -6,8 +6,11 @@ const dayMs = 86_400_000;
 const minimumMs = 30_000;
 const lastFmEndpoint = 'https://ws.audioscrobbler.com/2.0/';
 
-function createReplay({ db, now, secret, error, apiKey, apiSecret, fetchApi = fetch }) {
-  const lastFmEnabled = [apiKey, apiSecret].every((value) => typeof value === 'string' && /^[a-f0-9]{32}$/i.test(value));
+function createReplay({ db, now, secret, error, apiKey, apiSecret, credentials = () => ({ apiKey, apiSecret }), fetchApi = fetch }) {
+  const configuration = () => {
+    const value = credentials();
+    return value && [value.apiKey, value.apiSecret].every((part) => typeof part === 'string' && /^[a-f0-9]{32}$/i.test(part)) ? value : null;
+  };
   const key = createHmac('sha256', secret).update('cobre:last-fm:session:v1').digest();
   db.exec(`
     CREATE TABLE IF NOT EXISTS replay_preferences(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -20,10 +23,15 @@ function createReplay({ db, now, secret, error, apiKey, apiSecret, fetchApi = fe
       id TEXT NOT NULL, played_at INTEGER NOT NULL, artist TEXT NOT NULL, album TEXT NOT NULL,
       title TEXT NOT NULL, PRIMARY KEY(user_id,id));
   `);
-  const preferences = db.prepare('SELECT enabled,lastfm_name,lastfm_session FROM replay_preferences WHERE user_id=?');
+  const columns = db.prepare('PRAGMA table_info(replay_preferences)').all().map((column) => column.name);
+  if (!columns.includes('lastfm_app')) db.exec('ALTER TABLE replay_preferences ADD COLUMN lastfm_app TEXT');
+  if (!columns.includes('lastfm_sent_at')) db.exec('ALTER TABLE replay_preferences ADD COLUMN lastfm_sent_at INTEGER');
+  const preferences = db.prepare('SELECT enabled,lastfm_name,lastfm_session,lastfm_app,lastfm_sent_at FROM replay_preferences WHERE user_id=?');
   const toggle = db.prepare('INSERT INTO replay_preferences(user_id,enabled) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET enabled=excluded.enabled');
-  const link = db.prepare(`INSERT INTO replay_preferences(user_id,lastfm_name,lastfm_session)
-    VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET lastfm_name=excluded.lastfm_name,lastfm_session=excluded.lastfm_session`);
+  const link = db.prepare(`INSERT INTO replay_preferences(user_id,lastfm_name,lastfm_session,lastfm_app)
+    VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET lastfm_name=excluded.lastfm_name,lastfm_session=excluded.lastfm_session,
+    lastfm_app=excluded.lastfm_app,lastfm_sent_at=NULL`);
+  const sent = db.prepare('UPDATE replay_preferences SET lastfm_sent_at=? WHERE user_id=? AND lastfm_session=?');
   const store = db.prepare(`INSERT INTO replay_plays(user_id,id,played_at,duration,artist,album,title)
     VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id,id) DO UPDATE SET duration=excluded.duration`);
   const prune = db.prepare('DELETE FROM replay_plays WHERE user_id=? AND played_at<?');
@@ -39,12 +47,14 @@ function createReplay({ db, now, secret, error, apiKey, apiSecret, fetchApi = fe
   const outstanding = db.prepare('SELECT * FROM replay_scrobbles WHERE user_id=? ORDER BY played_at LIMIT 25');
   const pop = db.prepare('DELETE FROM replay_scrobbles WHERE user_id=? AND id=?');
   const clearQueue = db.prepare('DELETE FROM replay_scrobbles WHERE user_id=?');
+  const queueCount = db.prepare('SELECT count(*) AS total FROM replay_scrobbles WHERE user_id=?');
   const purgeQueue = db.prepare('DELETE FROM replay_scrobbles WHERE user_id=? AND played_at<?');
   const samples = new Map();
   const authorizations = new Map();
   const active = new Set();
   const nextSync = new Map();
   const linking = new Set();
+  const announcing = new Set();
   let observations = 0;
 
   function encrypted(uid, session) {
@@ -61,9 +71,9 @@ function createReplay({ db, now, secret, error, apiKey, apiSecret, fetchApi = fe
     return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString('utf8');
   }
 
-  async function callLastFm(method, args = {}) {
-    const params = { api_key: apiKey, method, ...args };
-    const signature = Object.keys(params).sort().map((name) => name + params[name]).join('') + apiSecret;
+  async function callLastFm(config, method, args = {}) {
+    const params = { api_key: config.apiKey, method, ...args };
+    const signature = Object.keys(params).sort().map((name) => name + params[name]).join('') + config.apiSecret;
     const body = new URLSearchParams({ ...params, api_sig: createHash('md5').update(signature, 'utf8').digest('hex'), format: 'json' });
     const response = await fetchApi(lastFmEndpoint, { method: 'POST', body, redirect: 'error', signal: AbortSignal.timeout(6000) });
     const result = await response.json();
@@ -71,9 +81,16 @@ function createReplay({ db, now, secret, error, apiKey, apiSecret, fetchApi = fe
     return result;
   }
 
+  function availableLink(saved, config) {
+    return !!config && !!saved?.lastfm_session && (saved.lastfm_app == null || saved.lastfm_app === config.apiKey);
+  }
+
   function settings(uid) {
+    const config = configuration();
     const saved = preferences.get(uid);
-    return { enabled: saved?.enabled === 1, lastFmAvailable: lastFmEnabled, lastFmName: saved?.lastfm_name ?? null };
+    const linked = availableLink(saved, config);
+    return { enabled: saved?.enabled === 1, lastFmAvailable: !!config, lastFmName: linked ? saved.lastfm_name : null,
+      ...(linked && { lastFmPending: queueCount.get(uid).total, lastFmLastSent: saved.lastfm_sent_at ?? null }) };
   }
 
   function summary(uid, year) {
@@ -93,33 +110,39 @@ function createReplay({ db, now, secret, error, apiKey, apiSecret, fetchApi = fe
       return { ...settings(uid), summary: summary(uid, body.year) };
     }
     if (body.action === 'lastfm-unlink') {
-      link.run(uid, null, null);
+      link.run(uid, null, null, null);
       clearQueue.run(uid);
       authorizations.delete(uid);
       return settings(uid);
     }
-    if (!lastFmEnabled) throw error(409, 'lastfm_unavailable', 'O Cobre Server ainda precisa das credenciais de aplicativo do Last.fm.');
+    const config = configuration();
+    if (!config) throw error(409, 'lastfm_unavailable', 'Configure o Last.fm no Cobre Server.');
     if (linking.has(uid)) throw error(429, 'lastfm_wait', 'Aguarde o Last.fm responder.');
     linking.add(uid);
     try {
       if (body.action === 'lastfm-start') {
         if (settings(uid).lastFmName) throw error(409, 'lastfm_linked', 'Desvincule a conta atual para conectar outra.');
         const existing = authorizations.get(uid);
-        const token = existing?.expires > now() ? existing.token : (await callLastFm('auth.getToken')).token;
+        const token = existing?.expires > now() && existing.apiKey === config.apiKey
+          ? existing.token : (await callLastFm(config, 'auth.getToken')).token;
         if (typeof token !== 'string' || !/^[a-z0-9]{32}$/i.test(token)) throw error(502, 'lastfm_token', 'O Last.fm devolveu um código inválido.');
-        authorizations.set(uid, { token, expires: now() + 10 * 60_000 });
+        authorizations.set(uid, { token, apiKey: config.apiKey, expires: now() + 10 * 60_000 });
         const url = new URL('https://www.last.fm/api/auth/');
-        url.search = new URLSearchParams({ api_key: apiKey, token }).toString();
+        url.search = new URLSearchParams({ api_key: config.apiKey, token }).toString();
         return { url: url.href };
       }
       if (body.action === 'lastfm-finish') {
         const pending = authorizations.get(uid);
-        if (!pending || pending.expires <= now()) throw error(409, 'lastfm_expired', 'Gere outro QR para vincular o Last.fm.');
-        const response = await callLastFm('auth.getSession', { token: pending.token });
+        if (!pending || pending.expires <= now() || pending.apiKey !== config.apiKey) throw error(409, 'lastfm_expired', 'Gere outro QR para vincular o Last.fm.');
+        const response = await callLastFm(config, 'auth.getSession', { token: pending.token });
         const { name, key: session } = response.session || {};
         if (typeof name !== 'string' || !name || typeof session !== 'string' || !session) throw error(502, 'lastfm_session', 'O Last.fm não confirmou a conta.');
-        if (authorizations.get(uid) !== pending) throw error(409, 'lastfm_expired', 'A autorização foi cancelada.');
-        link.run(uid, name.slice(0, 100), encrypted(uid, session));
+        if (authorizations.get(uid) !== pending || configuration()?.apiKey !== config.apiKey) {
+          throw error(409, 'lastfm_expired', 'A autorização foi cancelada.');
+        }
+        const previous = preferences.get(uid);
+        if (previous?.lastfm_name !== name) clearQueue.run(uid);
+        link.run(uid, name.slice(0, 100), encrypted(uid, session), config.apiKey);
         authorizations.delete(uid);
         return settings(uid);
       }
@@ -137,7 +160,7 @@ function createReplay({ db, now, secret, error, apiKey, apiSecret, fetchApi = fe
     }
   }
 
-  function drain(uid, saved) {
+  function drain(uid, saved, config) {
     if (!saved?.lastfm_session || active.has(uid) || (nextSync.get(uid) ?? 0) > now()) return;
     purgeQueue.run(uid, now() - 14 * dayMs);
     const items = outstanding.all(uid);
@@ -153,21 +176,40 @@ function createReplay({ db, now, secret, error, apiKey, apiSecret, fetchApi = fe
           if (row.album) params[`album[${i}]`] = row.album;
           params[`timestamp[${i}]`] = Math.floor(row.played_at / 1000);
         });
-        const result = await callLastFm('track.scrobble', params);
+        const result = await callLastFm(config, 'track.scrobble', params);
         const list = result.scrobbles?.scrobble;
         const receipts = Array.isArray(list) ? list : list ? [list] : [];
         if (receipts.length === items.length) receipts.forEach((entry, index) => {
-          if (entry.ignoredMessage?.code !== undefined) pop.run(uid, items[index].id);
+          const code = entry.ignoredMessage?.code;
+          if (code === undefined || String(code) === '5') return;
+          pop.run(uid, items[index].id);
+          if (String(code) === '0') sent.run(now(), uid, saved.lastfm_session);
         });
       } catch (failure) {
         if (failure.lastFmCode === 9 && preferences.get(uid)?.lastfm_session === saved.lastfm_session) {
-          link.run(uid, null, null);
+          link.run(uid, null, null, null);
           clearQueue.run(uid);
         }
       } finally {
         active.delete(uid);
       }
     })().catch(() => {});
+  }
+
+  function announce(uid, saved, config, track, sample) {
+    if (sample.announced || announcing.has(uid) || sample.listened < 2000 || !track.playing) return;
+    sample.announced = true;
+    announcing.add(uid);
+    const params = { artist: track.artist, track: track.title };
+    if (track.album) params.album = track.album;
+    if (track.durationSeconds > 0) params.duration = track.durationSeconds;
+    void (async () => {
+      try {
+        params.sk = decrypted(uid, saved.lastfm_session);
+        await callLastFm(config, 'track.updateNowPlaying', params);
+      } catch { /* O scrobble continua disponível quando a API voltar. */ }
+      finally { announcing.delete(uid); }
+    })();
   }
 
   function observe({ uid, did }, deviceType, track) {
@@ -179,10 +221,12 @@ function createReplay({ db, now, secret, error, apiKey, apiSecret, fetchApi = fe
     }
     const saved = preferences.get(uid);
     const replay = saved?.enabled === 1;
-    const lastFm = lastFmEnabled && deviceType === 'tv' && !!saved?.lastfm_session;
+    const config = deviceType === 'tv' ? configuration() : null;
+    const lastFm = availableLink(saved, config);
     if (!replay && !lastFm) return;
     if (!track?.title || !track.artist) {
       samples.delete(did);
+      if (lastFm) drain(uid, saved, config);
       return;
     }
     const label = JSON.stringify([track.title, track.artist, track.album ?? '']);
@@ -211,7 +255,10 @@ function createReplay({ db, now, secret, error, apiKey, apiSecret, fetchApi = fe
       queue.run(uid, current.id, current.started, track.artist, track.album ?? '', track.title);
       current.queued = true;
     }
-    if (lastFm) drain(uid, saved);
+    if (lastFm) {
+      announce(uid, saved, config, track, current);
+      drain(uid, saved, config);
+    }
   }
 
   return { handle, observe };

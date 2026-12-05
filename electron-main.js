@@ -12,6 +12,7 @@ const { createBackup, openBackup, MAX_ARCHIVE_BYTES } = require('./backup');
 const { createAutomaticBackups } = require('./backup-schedule');
 const { checkForUpdate, prepareUpdate, verifyDownloadedUpdate, cleanupTemporaryInstallers } = require('./update');
 const { validateTlsPair, readConfiguredTlsPair, saveTlsPair, removeTlsPair } = require('./tls-config');
+const { lastFmCredentials, readLastFmCredentials, saveLastFmCredentials } = require('./last-fm-settings');
 
 const apiPort = Number(process.env.PORT || 8080);
 const dashboardPort = Number(process.env.DASHBOARD_PORT || 8788);
@@ -25,6 +26,8 @@ let quitting = false;
 let preparedUpdate = null;
 let automaticBackups;
 let backupTimer;
+let lastFmLocal = null;
+const lastFmEnvironment = lastFmCredentials(process.env.COBRE_LASTFM_API_KEY, process.env.COBRE_LASTFM_API_SECRET);
 
 function secureBackupStorage() {
   if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') {
@@ -122,6 +125,19 @@ function assertDashboardSender(event) {
 
 ipcMain.handle('cobre:startup-settings', (event) => { assertDashboardSender(event); return startupSettings(); });
 ipcMain.handle('cobre:set-startup', (event, enabled) => { assertDashboardSender(event); return setStartupEnabled(enabled); });
+ipcMain.handle('cobre:lastfm-status', (event) => {
+  assertDashboardSender(event);
+  return { configured: !!(lastFmLocal ?? lastFmEnvironment) };
+});
+ipcMain.handle('cobre:lastfm-save', (event, apiKey, apiSecret) => {
+  assertDashboardSender(event);
+  const credentials = lastFmCredentials(apiKey, apiSecret);
+  if (!credentials) throw new Error('Confira a chave e o segredo do aplicativo no Last.fm.');
+  secureBackupStorage();
+  saveLastFmCredentials(dataDirectory, credentials, (value) => safeStorage.encryptString(value));
+  lastFmLocal = credentials;
+  return { configured: true };
+});
 
 ipcMain.handle('cobre:update-check', async (event) => {
   assertDashboardSender(event);
@@ -336,7 +352,11 @@ async function start() {
     if (answer.response === 1) { removeTlsPair(dataDirectory); app.relaunch(); app.quit(); return; }
     throw error;
   }
-  apiServer = createServer({ dataDir: dataDirectory, tls });
+  lastFmLocal = readLastFmCredentials(dataDirectory, (value) => {
+    secureBackupStorage();
+    return safeStorage.decryptString(value);
+  });
+  apiServer = createServer({ dataDir: dataDirectory, tls, lastFmCredentials: () => lastFmLocal ?? lastFmEnvironment });
   dashboardServer = createDashboard(apiServer);
   dashboardServer.on('error', (error) => dialog.showErrorBox('Painel do Cobre Server', error.message));
   await listen(apiServer, apiPort, apiHost);
