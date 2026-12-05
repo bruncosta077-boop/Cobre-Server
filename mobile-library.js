@@ -22,6 +22,13 @@ function createMobileLibrary(now, getDevice, HttpError) {
     return null;
   }
   return {
+    canConnect(device, id, instance) {
+      if (!device || typeof id !== 'string' || !idPattern.test(id)) return false;
+      const share = current(id);
+      const target = share && getDevice(share.targetId);
+      return !!share && target?.type === 'tv' && device.user_id === share.uid && share.instance === instance &&
+        (device.id === id || device.id === share.targetId);
+    },
     publish(account, body) {
       const { did, uid } = account;
       const targetId = body.targetId ?? body.desktopId;
@@ -45,7 +52,7 @@ function createMobileLibrary(now, getDevice, HttpError) {
         id: did, uid, targetId, instance: body.instance,
         origin: `https://${host}:${body.port}`, cert: body.cert, token: body.token, expires: now() + 60_000,
       });
-      return { ok: true };
+      return { ok: true, id: did };
     },
     stop({ did }, { instance }) {
       if (shares.get(did)?.instance === instance) shares.delete(did);

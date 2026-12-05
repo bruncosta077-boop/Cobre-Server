@@ -1,5 +1,11 @@
 # Histórico de versões — Cobre Server
 
+## 1.16.0 — Connect, Jam e Replay entre aparelhos
+
+- A TV autorizada pode abrir um Jam com a biblioteca do celular e transferir a fila de reprodução com ele. O Mobile pode controlar a TV atualizada pela mesma Conta Cobre.
+- O Replay da conta reúne audições dos aparelhos conectados a partir da ativação nas configurações da TV.
+- O vínculo opcional com o Last.fm registra audições da TV. As credenciais de aplicativo são configuradas no Server e a conta é autorizada por QR.
+
 ## 1.15.0 — Biblioteca do celular na TV
 
 - O Mobile pode autorizar uma TV vinculada à mesma conta Cobre ID. O Server libera o catálogo somente para o aparelho escolhido.

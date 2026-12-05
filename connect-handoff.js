@@ -6,10 +6,12 @@ const activePhases = new Set(['offer', 'load', 'pause']);
 const transferWindowMs = 45_000;
 const historyWindowMs = 60_000;
 
-function readQueue(input, hostId) {
+function readQueue(input, hostId, phone) {
+  const validTrack = phone ? (id) => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id) :
+    (id) => Number.isInteger(id) && id >= 0 && id <= 2147483647;
   if (!input || input.hostId !== hostId || !Array.isArray(input.trackIds) ||
       !input.trackIds.length || input.trackIds.length > 1000 ||
-      input.trackIds.some((id) => !Number.isInteger(id) || id < 0 || id > 2147483647) ||
+      input.trackIds.some((id) => !validTrack(id)) ||
       !Number.isInteger(input.index) || input.index < 0 || input.index >= input.trackIds.length ||
       !Number.isInteger(input.positionMs) || input.positionMs < 0 || input.positionMs > 86400000 ||
       ![0, 1, 2].includes(input.repeatMode)) return null;
@@ -36,9 +38,12 @@ function createHandoffs({ now, device, libraryOf, session, error }) {
   function permitted(transfer, requireOnline = false) {
     return [transfer.from, transfer.to].every((id) => {
       const participant = device(id);
+      const state = session(id);
+      const match = state?.libraryId === transfer.hostId ? state.grantId :
+        id === transfer.to && state?.extraLibraryId === transfer.hostId ? state.extraGrantId : undefined;
       return participant?.user_id === transfer.owner &&
-        (!requireOnline || session(id)?.expiresAt > now()) && session(id)?.libraryId === transfer.hostId &&
-        libraryOf(participant, session(id).libraryId, session(id).grantId) === transfer.hostId;
+        (!requireOnline || state?.expiresAt > now()) && match !== undefined &&
+        libraryOf(participant, transfer.hostId, match) === transfer.hostId;
     });
   }
 
@@ -51,9 +56,10 @@ function createHandoffs({ now, device, libraryOf, session, error }) {
       throw error(404, 'not_found', 'Aparelho não encontrado.');
     }
     const hostId = session(from)?.libraryId;
-    if (!hostId || !session(from)?.canSendQueue ||
+    const phone = !!hostId && device(hostId)?.type === 'mobile';
+    if (!hostId || !session(from)?.canSendQueue || (phone && [from, to].some((id) => session(id)?.handoffVersion !== 2)) ||
         !permitted({ from, to, owner: account.uid, hostId }, true)) {
-      throw error(409, 'handoff_unavailable', 'Abra o Cobre nos dois aparelhos e conecte-os à mesma biblioteca do Desktop.');
+      throw error(409, 'handoff_unavailable', 'Abra o Cobre nos dois aparelhos e conecte-os à mesma biblioteca.');
     }
     for (const id of [from, to]) {
       const previous = byDevice.get(id);
@@ -61,7 +67,7 @@ function createHandoffs({ now, device, libraryOf, session, error }) {
         throw error(409, 'handoff_pending', 'Já existe uma transferência em andamento.');
       }
     }
-    const transfer = { id: randomUUID(), from, to, hostId, owner: account.uid, phase: 'offer', until: now() + transferWindowMs };
+    const transfer = { id: randomUUID(), from, to, hostId, phone, owner: account.uid, phase: 'offer', until: now() + transferWindowMs };
     byDevice.set(from, transfer);
     byDevice.set(to, transfer);
     return { id: transfer.id };
@@ -79,7 +85,7 @@ function createHandoffs({ now, device, libraryOf, session, error }) {
     const phase = transfer.phase;
     if (expected === account.did && ack?.id === id && ack.phase === phase) {
       if (phase === 'offer') {
-        transfer.queue = readQueue(ack.queue, hostId);
+        transfer.queue = readQueue(ack.queue, hostId, transfer.phone);
         if (transfer.queue) transfer.phase = 'load';
         else finish(transfer, 'unavailable');
       } else if (phase === 'load') {
@@ -92,7 +98,7 @@ function createHandoffs({ now, device, libraryOf, session, error }) {
       return null;
     }
     if (expected !== account.did) return null;
-    return { id, phase, ...(phase === 'offer' ? {} : { queue: transfer.queue }),
+    return { id, phase, hostId, ...(phase === 'offer' ? {} : { queue: transfer.queue }),
       remainingMs: transfer.until - now() };
   }
 

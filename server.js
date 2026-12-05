@@ -4,6 +4,7 @@ const { createCollections } = require('./collections');
 const { createLibraryEdits } = require('./library-edits');
 const { createJam } = require('./jam');
 const { createMobileLibrary } = require('./mobile-library');
+const { createReplay } = require('./replay');
 // Cobre ID — servidor de contas, dispositivos, sessões, presença e pareamento por código (v0.2).
 // Sem dependências externas: Node >= 22.13 (node:sqlite embutido).
 // HTTPS opcional: o processo principal importa o certificado configurado e não abre HTTP em paralelo.
@@ -231,7 +232,7 @@ function createServer(opts = {}) {
   const hostAccessStarts = new Map();
   const connectSessions = new Map();
   const handoffs = createHandoffs({
-    now, device: (id) => q.device.get(id), libraryOf: connectLibrary,
+    now, device: (id) => q.device.get(id), libraryOf: playbackLibrary,
     session: (id) => connectSessions.get(id),
     error: (status, code, message) => new HttpError(status, code, message),
   });
@@ -331,6 +332,12 @@ function createServer(opts = {}) {
     const scopes = JSON.parse(grant.scopes);
     return scopes.includes('stream') && scopes.includes('library.read') ? libraryId : null;
   }
+  function playbackLibrary(device, libraryId, grantId) {
+    return connectLibrary(device, libraryId, grantId) ??
+      (mobileLibrary.canConnect(device, libraryId, grantId) ? libraryId : null);
+  }
+  const canControl = (sender, receiver, mobileControl) => sender?.type === 'desktop' ||
+    (sender?.type === 'mobile' && receiver?.type === 'tv' && mobileControl);
   const deviceMeta = (device) => { try { return JSON.parse(device?.meta || '{}'); } catch { return {}; } };
   function observeDevice(device, time) {
     const meta = deviceMeta(device);
@@ -354,9 +361,11 @@ function createServer(opts = {}) {
       canPlay: active.canPlay,
       canNext: active.canNext,
       canPrevious: active.canPrevious,
+      ...(active.mobileControl ? { mobileControl: true } : {}),
       playRequested: active.playRequested,
       ...(active.playbackIssue ? { playbackIssue: active.playbackIssue } : {}),
       ...(active.libraryId ? { libraryId: active.libraryId, canSendQueue: active.canSendQueue } : {}),
+      ...(active.extraLibraryId ? { extraLibraryId: active.extraLibraryId } : {}),
       ...(command?.sender === cur ? {
         command: { id: command.id, status: command.status === 'pending' && command.until <= time ? 'expired' : command.status },
       } : {}),
@@ -392,13 +401,17 @@ function createServer(opts = {}) {
   const collections = createCollections({ db, now, transaction, error: (...args) => new HttpError(...args) });
 
   const libraryEdits = createLibraryEdits({ db, transaction, error: (...args) => new HttpError(...args) });
-  const jam = createJam({ now, device: (id) => q.device.get(id), libraryOf: connectLibrary, error: (...args) => new HttpError(...args) });
   const mobileLibrary = createMobileLibrary(now, (id) => q.device.get(id), HttpError);
+  const jam = createJam({ now, device: (id) => q.device.get(id), libraryOf: playbackLibrary, error: (...args) => new HttpError(...args) });
+  const replay = createReplay({ db, now, secret: SECRET, error: (...args) => new HttpError(...args),
+    apiKey: opts.lastFmKey ?? process.env.COBRE_LASTFM_API_KEY, apiSecret: opts.lastFmSecret ?? process.env.COBRE_LASTFM_API_SECRET,
+    fetchApi: opts.lastFmFetch });
   const routes = {
     'GET /v1/mobile-library': async (req) => [200, mobileLibrary.list(auth(req))],
     'PUT /v1/mobile-library': async (req, body) => [200, mobileLibrary.publish(auth(req), body)],
     'POST /v1/mobile-library/stop': async (req, body) => [200, mobileLibrary.stop(auth(req), body)],
     'POST /v1/mobile-library/grant': async (req, body) => [200, mobileLibrary.grant(auth(req), body)],
+    'POST /v1/replay': async (req, body) => [200, await replay.handle(auth(req), body)],
     'GET /health': async () => [200, { ok: true }],
 
     'POST /v1/register': async (req, body) => {
@@ -502,11 +515,16 @@ function createServer(opts = {}) {
     'POST /v1/connect/receiver': async (req, body) => {
       const a = auth(req);
       const receiver = q.device.get(a.did);
-      const handoffEnabled = body.handoffVersion === 1;
+      const phoneHandoff = body.handoffVersion === 2 && mobileLibrary.canConnect(receiver, body.libraryId, body.grantId);
+      const desktopHandoff = body.handoffVersion === 1;
+      const handoffEnabled = desktopHandoff || phoneHandoff;
+      const supportsExtraLibrary = phoneHandoff || desktopHandoff && body.phoneHandoffVersion === 2;
       if (!isReceiver(receiver) && !(handoffEnabled && receiver?.type === 'desktop')) {
         throw new HttpError(403, 'receiver_only', 'Atualize o Cobre para participar do Connect.');
       }
-      const libraryId = handoffEnabled ? connectLibrary(receiver, body.libraryId, body.grantId) : null;
+      const libraryId = phoneHandoff ? body.libraryId : desktopHandoff ? connectLibrary(receiver, body.libraryId, body.grantId) : null;
+      const extraLibraryId = supportsExtraLibrary && body.extraLibraryId !== libraryId
+        ? playbackLibrary(receiver, body.extraLibraryId, body.extraGrantId) : null;
       const seen = now();
       const previous = connectSessions.get(a.did);
       const commandEpoch = body.commandVersion === 1 && typeof body.commandEpoch === 'string' &&
@@ -514,7 +532,8 @@ function createServer(opts = {}) {
       const track = presenceMeta(body).nowPlaying || null;
       const state = {
         track, seen, expiresAt: seen + connectWindowMs,
-        libraryId, grantId: libraryId && isReceiver(receiver) ? body.grantId : null,
+        libraryId, grantId: libraryId && isReceiver(receiver) ? body.grantId : null, handoffVersion: supportsExtraLibrary ? 2 : body.handoffVersion,
+        extraLibraryId, extraGrantId: extraLibraryId ? body.extraGrantId : null,
         canSendQueue: !!libraryId && !!track && body.canSendQueue === true,
         canPlay: !!track && body.canPlay === true,
         canNext: !!track && body.canNext === true,
@@ -522,6 +541,7 @@ function createServer(opts = {}) {
         playRequested: !!track && body.playRequested === true,
         playbackIssue: track && connectIssues.has(body.playbackIssue) ? body.playbackIssue : null,
         commandEpoch,
+        mobileControl: receiver.type === 'tv' && body.mobileControllerVersion === 1,
         command: previous && (previous.expiresAt > seen || previous.command?.retryable && previous.command.until > seen)
           ? previous.command : null,
       };
@@ -534,7 +554,7 @@ function createServer(opts = {}) {
           command.status = body.result;
         } else if (!command.delivered || command.retryable) {
           const sender = q.device.get(command.sender);
-          if (sender?.user_id !== a.uid || sender.type !== 'desktop' || !track) command.status = 'unavailable';
+          if (sender?.user_id !== a.uid || !canControl(sender, receiver, state.mobileControl) || !track) command.status = 'unavailable';
           else {
             command.delivered = true;
             pending = { id: command.id, action: command.action, remainingMs: command.until - seen };
@@ -542,6 +562,9 @@ function createServer(opts = {}) {
         }
       }
       connectSessions.set(a.did, state);
+      try { replay.observe(a, receiver.type, track); } catch {
+        // O histórico é opcional e uma falha no armazenamento não deve travar os controles.
+      }
       return [200, { command: pending,
         ...(handoffEnabled ? { handoff: handoffs.exchange(a, body.handoffAck) } : {}),
       }];
@@ -553,13 +576,14 @@ function createServer(opts = {}) {
 
     'POST /v1/connect/command': async (req, body) => {
       const a = auth(req);
-      if (q.device.get(a.did)?.type !== 'desktop') throw new HttpError(403, 'desktop_only', 'Abra o Cobre Connect no Desktop para enviar comandos.');
       if (typeof body.deviceId !== 'string' || !/^[a-f0-9-]{36}$/.test(body.deviceId) || !connectActions.has(body.action)) {
         throw new HttpError(400, 'bad_command', 'Comando ou aparelho inválido.');
       }
       const target = q.device.get(body.deviceId);
+      const sender = q.device.get(a.did);
+      const state = connectSessions.get(body.deviceId);
+      if (!canControl(sender, target, state?.mobileControl)) throw new HttpError(403, 'controller_not_allowed', 'Este aparelho não pode controlar o destino.');
       if (!isReceiver(target) || target.user_id !== a.uid) throw new HttpError(404, 'not_found', 'Aparelho não encontrado.');
-      const state = connectSessions.get(target.id);
       const time = now();
       const available = state?.track && state.expiresAt > time &&
         (body.action === 'next' ? state.canNext : body.action === 'previous' ? state.canPrevious : state.canPlay);

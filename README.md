@@ -89,6 +89,12 @@ O serviço pode usar HTTP na rede local ou HTTPS com certificado e chave PEM con
 
 Em **Configurações → Cópia de segurança**, use **Agendar cópias diárias** para guardar até sete cópias criptografadas na pasta escolhida. O painel mostra quando a última cópia válida foi criada. O agendamento funciona enquanto o Server estiver aberto, inclusive na bandeja, e a primeira cópia é feita ao configurar.
 
+### Replay da conta e Last.fm
+
+O Replay da conta fica desligado até ser ativado na TV em **Configurações → Replay e Last.fm**. A partir da ativação, os aparelhos ligados ao Cobre Connect contribuem com título, artista, álbum e tempo ouvido. O Server guarda até dois anos de histórico por conta.
+
+Para liberar o Last.fm, configure `COBRE_LASTFM_API_KEY` e `COBRE_LASTFM_API_SECRET` no ambiente do processo do Server e reinicie o aplicativo. Use as credenciais de uma [conta de API do Last.fm](https://www.last.fm/api/account/create). Em **Configurações → Replay e Last.fm** na TV, escaneie o QR, autorize no site e confirme com **Já autorizei**. O Server cifra a sessão externa na base local e envia apenas os registros elegíveis da TV. A desvinculação interrompe o envio e exclui os envios pendentes.
+
 Na mesma tela, exporte um arquivo `.cobre-backup` periodicamente. Ele contém contas, dispositivos, sessões e a chave desta instância, criptografados com AES-256-GCM e chave derivada por scrypt. Use uma senha exclusiva com pelo menos 12 caracteres e guarde o arquivo e a senha separadamente. Sem a senha, não é possível recuperar o arquivo. A restauração valida o banco, pede confirmação e salva uma cópia criptografada do estado atual junto do arquivo escolhido antes de substituir os dados e reiniciar o serviço. Limite do banco por cópia: 128 MB.
 
 O backup não inclui músicas, capas ou dados do Desktop/Mobile/TV, nem a chave privada do certificado HTTPS. Guarde separadamente o certificado e a chave importados para HTTPS. Perder a chave de assinatura fora de um backup válido invalida as sessões existentes.

@@ -10,7 +10,8 @@ const maxQueue = 80;
 const maxGuests = 16;
 const idPattern = /^[a-f0-9-]{36}$/;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
-const trackId = (value) => Number.isInteger(value) && value >= 0 && value <= 0x7fffffff;
+const trackId = (value, phone) => Number.isInteger(value) &&
+  (phone ? value >= -0x80000000 && value < 0 : value >= 0 && value <= 0x7fffffff);
 const label = (value) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 120) : '';
 const inviteCode = () => Array.from({ length: 8 }, () => alphabet[randomInt(alphabet.length)]).join('');
 
@@ -65,7 +66,7 @@ function createJam({ now, device, libraryOf, error }) {
   function hostView(room) {
     return {
       ...view(room), id: room.id,
-      code: room.code.slice(0, 4) + '-' + room.code.slice(4), expiresAt: room.expires,
+      code: room.code.slice(0, 4) + '-' + room.code.slice(4), expiresAt: room.expires, phone: room.phone,
       searches: [...room.guests.values()].flatMap((guest) =>
         guest.search && guest.results === null ? [{ id: guest.search.id, query: guest.search.query }] : []),
     };
@@ -77,7 +78,7 @@ function createJam({ now, device, libraryOf, error }) {
     if (body.action === 'open') {
       sweep();
       if (typeof body.libraryId !== 'string' || libraryOf(owner, body.libraryId, body.grantId) !== body.libraryId) {
-        fail(403, 'jam_library_required', 'Autorize a TV na biblioteca do Desktop antes de abrir o Jam.');
+        fail(403, 'jam_library_required', 'Autorize a TV em uma biblioteca antes de abrir o Jam.');
       }
       const old = rooms.get(hosts.get(owner.id));
       if (old?.library === body.libraryId && old.grant === body.grantId) {
@@ -90,7 +91,8 @@ function createJam({ now, device, libraryOf, error }) {
       while (invitations.has(code)) code = inviteCode();
       const time = now();
       const room = { id: randomUUID(), code, host: owner.id, name: label(owner.name) || 'Cobre TV',
-        library: body.libraryId, grant: body.grantId, revision: 0, nextGuest: 1, guests: new Map(),
+        library: body.libraryId, grant: body.grantId, phone: device(body.libraryId)?.type === 'mobile',
+        revision: 0, nextGuest: 1, guests: new Map(),
         queue: [], seen: time, expires: time + roomLifetime };
       hosts.set(owner.id, room.id);
       rooms.set(room.id, room);
@@ -123,7 +125,7 @@ function createJam({ now, device, libraryOf, error }) {
           const found = new Map();
           for (const row of answer.tracks.slice(0, 20)) {
             const title = label(row?.title);
-            if (trackId(row?.trackId) && title) {
+            if (trackId(row?.trackId, room.phone) && title) {
               found.set(row.trackId, { trackId: row.trackId, title, artist: label(row.artist), album: label(row.album) });
             }
           }
@@ -196,7 +198,7 @@ function createJam({ now, device, libraryOf, error }) {
       }
       return { ...view(room), query: guest.search?.query || '', results: guest.results || [], searching: guest.results === null };
     }
-    if (body.action !== 'add' || !trackId(body.trackId)) fail(400, 'jam_invalid', 'Ação do convidado inválida.');
+    if (body.action !== 'add' || !trackId(body.trackId, room.phone)) fail(400, 'jam_invalid', 'Ação do convidado inválida.');
     const entry = guest.results?.find((result) => result.trackId === body.trackId);
     if (!entry) fail(409, 'jam_search_required', 'Busque novamente esta faixa antes de adicionar.');
     if (room.queue.some((item) => item.trackId === entry.trackId)) return view(room);
