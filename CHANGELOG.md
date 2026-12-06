@@ -1,5 +1,11 @@
 # Histórico de versões — Cobre Server
 
+## 1.18.0 — Compatibilidade entre aparelhos
+
+- A API informa a versão e os recursos disponíveis em /v1/hello. Pareamento e transferência da biblioteca do computador continuam aceitando as versões anteriores.
+- O Connect explica quando o destino precisa de atualização para receber a biblioteca do celular.
+- A Central distingue Desktop online de compartilhamento da biblioteca ligado.
+
 ## 1.17.0 — Last.fm pelo painel
 
 - Cadastre as credenciais do aplicativo em **Configurações → Last.fm**. O Server usa a proteção do sistema e aplica as alterações sem reiniciar o serviço.

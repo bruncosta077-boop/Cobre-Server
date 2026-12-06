@@ -57,7 +57,13 @@ function createHandoffs({ now, device, libraryOf, session, error }) {
     }
     const hostId = session(from)?.libraryId;
     const phone = !!hostId && device(hostId)?.type === 'mobile';
-    if (!hostId || !session(from)?.canSendQueue || (phone && [from, to].some((id) => session(id)?.handoffVersion !== 2)) ||
+    if (!hostId || !session(from)?.canSendQueue) {
+      throw error(409, 'handoff_unavailable', 'Abra o Cobre nos dois aparelhos e conecte-os à mesma biblioteca.');
+    }
+    if (phone && session(to)?.expiresAt > now() && session(to)?.handoffVersion === 1) {
+      throw error(409, 'handoff_requires_phone_queue', 'Atualize o aparelho de destino para receber filas da biblioteca do celular. A transferência pela biblioteca do computador ainda funciona.');
+    }
+    if ((phone && [from, to].some((id) => session(id)?.handoffVersion !== 2)) ||
         !permitted({ from, to, owner: account.uid, hostId }, true)) {
       throw error(409, 'handoff_unavailable', 'Abra o Cobre nos dois aparelhos e conecte-os à mesma biblioteca.');
     }

@@ -48,6 +48,14 @@ test('registro cria conta, dispositivo e sessão', async () => {
   assert.ok(r.body.accessToken && r.body.refreshToken && r.body.device.id);
 });
 
+test('hello advertises additive protocol features without changing the health response', async () => {
+  assert.deepEqual((await call('GET', '/health')).body, { ok: true });
+  const { status, body } = await call('GET', '/v1/hello');
+  assert.equal(status, 200);
+  assert.deepEqual(body, { service: 'cobre-id', apiVersion: 1,
+    capabilities: { tvPairing: 1, desktopGrants: 1, desktopQueue: 1, phoneQueue: 2 } });
+});
+
 test('painel local cria uma conta Cobre ID sem associar um aparelho falso', async () => {
   const account = await srv.createAccount({ email: 'painel@cobre.test', password: 'senha-forte-painel' });
   assert.equal(account.email, 'painel@cobre.test');

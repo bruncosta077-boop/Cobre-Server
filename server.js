@@ -365,6 +365,7 @@ function createServer(opts = {}) {
       playRequested: active.playRequested,
       ...(active.playbackIssue ? { playbackIssue: active.playbackIssue } : {}),
       ...(active.libraryId ? { libraryId: active.libraryId, canSendQueue: active.canSendQueue } : {}),
+      ...(active.libraryId ? { handoffVersion: active.handoffVersion } : {}),
       ...(active.extraLibraryId ? { extraLibraryId: active.extraLibraryId } : {}),
       ...(command?.sender === cur ? {
         command: { id: command.id, status: command.status === 'pending' && command.until <= time ? 'expired' : command.status },
@@ -413,6 +414,8 @@ function createServer(opts = {}) {
     'POST /v1/mobile-library/grant': async (req, body) => [200, mobileLibrary.grant(auth(req), body)],
     'POST /v1/replay': async (req, body) => [200, await replay.handle(auth(req), body)],
     'GET /health': async () => [200, { ok: true }],
+    'GET /v1/hello': async () => [200, { service: 'cobre-id', apiVersion: 1,
+      capabilities: { tvPairing: 1, desktopGrants: 1, desktopQueue: 1, phoneQueue: 2 } }],
 
     'POST /v1/register': async (req, body) => {
       const ip = ipOf(req);

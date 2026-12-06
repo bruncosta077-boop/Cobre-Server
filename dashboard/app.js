@@ -671,7 +671,11 @@ function renderCentral(state) {
       ['track', 'Falha nesta faixa'],
     ]).get(device.playbackIssue);
     const playback = track?.playing ? 'Tocando' : issue || 'Pausado';
-    caption.textContent = device.online && track ? [playback, track.title, track.artist].join(' · ') : typeNames[device.type] || device.type;
+    const source = device.type === 'desktop' && device.online
+      ? (device.desktopHostActive ? 'Compartilhamento ligado' : 'Compartilhamento desligado')
+      : null;
+    caption.textContent = device.online && track ? [playback, track.title, track.artist, source].filter(Boolean).join(' · ')
+      : [typeNames[device.type] || device.type, source].filter(Boolean).join(' · ');
     const badge = document.createElement('span');
     badge.className='badge '+(device.online?'badge-online':'badge-offline');
     badge.textContent=device.online?'Online':'Offline';

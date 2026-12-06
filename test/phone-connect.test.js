@@ -50,6 +50,10 @@ test('the approved TV can receive the phone queue, host a Jam and accept remote 
   assert.ok(grant.grantId);
   const desktopPrimary = { handoffVersion: 1, phoneHandoffVersion: 2, libraryId: pc.device.id, grantId: grant.grantId,
     extraLibraryId: host, extraGrantId: instance };
+  await poll(tv, { handoffVersion: 1, libraryId: pc.device.id, grantId: grant.grantId });
+  const [incompatible, reason] = await transfer(tv);
+  assert.equal(incompatible, 409);
+  assert.equal(reason.error, 'handoff_requires_phone_queue');
   await poll(tv, desktopPrimary);
   assert.equal((await transfer(tv))[0], 202);
   const offer = (await poll(phone, { canSendQueue: true, nowPlaying: track }))[1].handoff;
