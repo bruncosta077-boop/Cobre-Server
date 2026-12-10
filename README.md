@@ -34,4 +34,4 @@ npm run dist:win
 
 ## Licença
 
-O código é proprietário e publicado para inspeção. Consulte [LICENSE](LICENSE); componentes de terceiros mantêm seus próprios termos.
+O código é proprietário e publicado para inspeção. Consulte [LICENSE](LICENSE) e o [inventário de licenças de terceiros](THIRD-PARTY-LICENSES.md); componentes mantêm os termos de seus autores.
