@@ -1,5 +1,12 @@
 # Histórico de versões — Cobre Server
 
+## 1.18.1 — Filas grandes e virada do ano
+
+- A transferência da fila do celular aceita até 1.000 faixas. Antes, filas com mais de cerca de 240 faixas derrubavam a conexão.
+- Playlists e retomadas grandes da Coleção Cobre ID são aceitas no mesmo envio.
+- O Replay usa o ano do relógio do computador. O que tocava na noite de 31 de dezembro contava para o ano seguinte.
+- Dois cadastros simultâneos com o mesmo email mostram que a conta já existe, em vez de um erro interno.
+
 ## 1.18.0 — Compatibilidade entre aparelhos
 
 - A API informa a versão e os recursos disponíveis em /v1/hello. Pareamento e transferência da biblioteca do computador continuam aceitando as versões anteriores.

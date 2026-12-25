@@ -4,7 +4,7 @@
 
   <h1>Cobre Server</h1>
   <p>Identidade, autorização e presença para o ecossistema Cobre</p>
-  <p><strong>Versão atual: 1.18.0</strong></p>
+  <p><strong>Versão atual: 1.18.1</strong></p>
 </div>
 
 Desenvolvimento principal: Bruno C S Moraes · Contribuição ao projeto: [@dilucas00](https://github.com/dilucas00).
