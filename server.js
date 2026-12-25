@@ -429,7 +429,10 @@ function createServer(opts = {}) {
       addFail('ip:' + ip); // registros também contam no limite por IP
       if (q.userByEmail.get(email)) throw new HttpError(409, 'email_taken', 'Este email já tem conta.');
       const user = { id: crypto.randomUUID(), email };
-      q.addUser.run(user.id, email, await hashPass(pw), now());
+      const pass = await hashPass(pw);
+      // outro cadastro com o mesmo email pode ter terminado durante o cálculo da senha
+      if (q.userByEmail.get(email)) throw new HttpError(409, 'email_taken', 'Este email já tem conta.');
+      q.addUser.run(user.id, email, pass, now());
       const did = deviceIn(user, body.device);
       return [201, session(user, did)];
     },
@@ -695,6 +698,12 @@ function createServer(opts = {}) {
     },
   };
 
+  // Rotas autenticadas que passam dos 16 KB padrão. Uma fila do celular tem até 1.000 IDs de 64 caracteres;
+  // a coleção pode levar uma playlist e a retomada com 1.000 faixas cada no mesmo envio.
+  const LARGE_BODIES = {
+    '/v1/library-edits': 220 * 1024, '/v1/jam/host': 180 * 1024,
+    '/v1/connect/receiver': 96 * 1024, '/v1/collection': 48 * 1024,
+  };
   const transport = opts.tls || null;
   const handler = async (req, res) => {
     try {
@@ -814,10 +823,9 @@ function createServer(opts = {}) {
         };
       }
       if (!handler) throw new HttpError(404, 'not_found', 'Rota não encontrada.');
-      const metadataUpload = req.method === 'POST' && url.pathname === '/v1/library-edits';
-      const jamHost = req.method === 'POST' && url.pathname === '/v1/jam/host';
-      if (metadataUpload || jamHost) auth(req);
-      const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req, metadataUpload ? 220 * 1024 : jamHost ? 180 * 1024 : undefined);
+      const bodyLimit = req.method === 'POST' ? LARGE_BODIES[url.pathname] : undefined;
+      if (bodyLimit) auth(req);
+      const body = req.method === 'GET' || req.method === 'DELETE' ? {} : await readBody(req, bodyLimit);
       const [status, out] = await handler(req, body);
       send(res, status, out);
     } catch (e) {
