@@ -2,6 +2,19 @@
 
 As versões publicadas hoje estão em [Estado do ecossistema](ESTADO-ECOSSISTEMA.md).
 
+## Feito na 1.18.1
+
+- Painel liberado da memória dois minutos depois de fechar a janela: de 213 MB para 158 MB, medido em Linux.
+- Filas de até 1.000 faixas e Coleção Cobre ID grande no mesmo envio.
+- Replay pelo ano do relógio do computador.
+- Mensagem correta quando dois cadastros usam o mesmo email ao mesmo tempo.
+
+O que mudou nos outros aplicativos: [Desktop](https://github.com/bruncosta077-boop/Cobre/blob/main/ROADMAP.md) · [Mobile](https://github.com/bruncosta077-boop/Cobre-Mobile/blob/main/ROADMAP.md) · [TV](https://github.com/bruncosta077-boop/Cobre-TV/blob/main/ROADMAP.md).
+
+### A decidir
+
+- Aceitar por alguns segundos a repetição do token de renovação quando o Wi-Fi cai no meio da resposta. Evita um novo login, mas afrouxa um pouco a proteção contra token copiado.
+
 ## Ponto de partida deste roadmap (histórico)
 
 - **Server 1.2.0 estável:** identidade Cobre ID, sessões, presença, pareamento, pedidos e revogação por Desktop; diagnóstico filtra telemetria recente Mobile/TV.
