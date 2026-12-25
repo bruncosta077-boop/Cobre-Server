@@ -20,11 +20,11 @@ Atualizado em 2026-12-10. As versões abaixo foram conferidas nas Releases do Gi
 
 Os quatro repositórios usam o mesmo aviso de código proprietário, conforme a decisão do projeto. Os componentes de terceiros mantêm suas próprias licenças; no caso da TV, a relação está em THIRD-PARTY-LICENSES.md. Os READMEs e changelogs apontam para os respectivos arquivos LICENSE.
 
-As versões Mobile e TV são pré-lançamento apenas quando o sufixo rc, beta ou alpha aparece na release. Desktop 3.44.1, Mobile 0.81.0 e Server 1.18.0 não são marcados como pré-lançamento no GitHub. A TV 0.47.0-rc.1 segue como RC.
+As versões Mobile e TV são pré-lançamento apenas quando o sufixo rc, beta ou alpha aparece na release. Desktop 3.44.1, Mobile 0.82.0 e Server 1.18.0 não são marcados como pré-lançamento no GitHub. A TV 0.48.0-rc.1 segue como RC.
 
 ## Preservação de dados
 
 - Atualize Desktop e Server por cima pelo instalador oficial, mantendo os dados do perfil do Windows.
 - Mobile e TV só aceitam atualização por cima quando o APK tem o mesmo certificado da instalação atual.
 - Antes de remover qualquer app Android, exporte/avalie os dados: desinstalar pode apagar configurações e conteúdo local.
-- A chave antiga que assinava os APKs instalados na TV ainda não foi localizada. Até resolver a assinatura de distribuição, a instalação oficial 0.47.0-rc.1 pode não atualizar aquela instalação por cima.
+- A chave antiga que assinava os APKs instalados na TV ainda não foi localizada. Até resolver a assinatura de distribuição, a instalação oficial 0.48.0-rc.1 pode não atualizar aquela instalação por cima.
