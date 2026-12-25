@@ -94,7 +94,7 @@ function createReplay({ db, now, secret, error, apiKey, apiSecret, credentials =
   }
 
   function summary(uid, year) {
-    const bounds = [uid, Date.UTC(year, 0, 1), Date.UTC(year + 1, 0, 1)];
+    const bounds = [uid, new Date(year, 0, 1).getTime(), new Date(year + 1, 0, 1).getTime()]; // ano no fuso local, como na TV
     const total = stats.get(...bounds);
     return { plays: total.plays, listeningMinutes: Math.floor(total.duration / 60_000),
       artists: ranks[0].all(...bounds), albums: ranks[1].all(...bounds), tracks: ranks[2].all(...bounds) };

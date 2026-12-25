@@ -95,6 +95,23 @@ test('registro valida email, senha e duplicidade', async () => {
   assert.equal((await call('POST', '/v1/register', { email: 'c@c.com', password: 'senha-forte-1', device: PC })).status, 201);
 });
 
+test('cadastros simultâneos com o mesmo email criam uma só conta', async () => {
+  const body = { email: 'simultaneo@exemplo.com', password: 'senha-forte-1', device: PC };
+  const results = await Promise.all([call('POST', '/v1/register', body), call('POST', '/v1/register', body)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+  assert.equal(results.find((r) => r.status === 409).body.error, 'email_taken');
+});
+
+test('coleção aceita playlist e retomada com 1.000 faixas no mesmo envio', async () => {
+  const pc = (await call('POST', '/v1/register', { email: 'colecao@exemplo.com', password: 'senha-forte-1', device: PC })).body;
+  const trackIds = Array.from({ length: 1000 }, (_, i) => 2_000_000_000 + i);
+  const r = await call('POST', '/v1/collection', { hostId: pc.device.id, libraryId: crypto.randomUUID(),
+    change: { kind: 'playlist', id: crypto.randomUUID(), op: crypto.randomUUID(), base: 0, value: { name: 'Mil faixas', trackIds } },
+    playback: { trackIds, index: 0, positionMs: 0 } }, pc.accessToken);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.result, 'applied');
+});
+
 test('login: senha errada falha, certa funciona, mesma conta em dois dispositivos', async () => {
   assert.equal((await call('POST', '/v1/login', { email: 'ana@exemplo.com', password: 'errada-errada', device: CEL })).status, 401);
   const r = await call('POST', '/v1/login', { email: 'ana@exemplo.com', password: 'senha-forte-1', device: CEL });

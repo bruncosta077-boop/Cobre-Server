@@ -75,3 +75,25 @@ test('Last.fm link keeps its session private and scrobbles a TV track only after
     assert.ok((await replay.handle(account, { action: 'summary', year: 2026 })).lastFmLastSent > 0);
   } finally { db.close(); }
 });
+
+test('Replay usa o ano do relógio local, como a TV', async () => {
+  const db = new DatabaseSync(':memory:');
+  const zone = process.env.TZ;
+  process.env.TZ = 'America/Sao_Paulo';
+  try {
+    db.exec("CREATE TABLE users(id TEXT PRIMARY KEY); INSERT INTO users VALUES('alice')");
+    let time = Date.parse('2026-12-31T22:00:00-03:00');
+    const replay = createReplay({ db, now: () => time, secret: Buffer.alloc(32, 5), error: (status, code) => Object.assign(new Error(code), { status }) });
+    await replay.handle({ uid: 'alice' }, { action: 'history', enabled: true });
+    for (let positionSeconds = 0; positionSeconds <= 36; positionSeconds += 3) {
+      replay.observe({ uid: 'alice', did: 'tv' }, 'tv', { title: 'Faixa', artist: 'Artista', durationSeconds: 100, playing: true, positionSeconds });
+      time += 3000;
+    }
+    const plays = async (year) => (await replay.handle({ uid: 'alice' }, { action: 'summary', year })).summary.plays;
+    assert.equal(await plays(2026), 1);
+    assert.equal(await plays(2027), 0);
+  } finally {
+    if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+    db.close();
+  }
+});

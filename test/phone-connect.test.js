@@ -34,7 +34,7 @@ test('the approved TV can receive the phone queue, host a Jam and accept remote 
   assert.equal((await call('mobile-library', { instance, targetId: tv.device.id, host: '192.168.0.5',
     port: 19000, token: 'a'.repeat(64), cert: new X509Certificate(rootCertificates[0]).raw.toString('base64') },
   phone.accessToken, 'PUT'))[0], 200);
-  const queue = { hostId: host, trackIds: ['c'.repeat(64)], index: 0, positionMs: 12_345, repeatMode: 0, playing: true, shuffle: false };
+  const queue = { hostId: host, trackIds: Array.from({ length: 1000 }, (_, i) => i.toString(16).padStart(64, '0')), index: 0, positionMs: 12_345, repeatMode: 0, playing: true, shuffle: false };
   const track = { title: 'Faixa', artist: 'Artista', playing: true, durationSeconds: 180, positionSeconds: 12 };
   const poll = (d, extra = {}) => call('connect/receiver', { libraryId: host, grantId: instance, handoffVersion: 2,
     ...(d === tv && { mobileControllerVersion: 1 }), ...extra }, d.accessToken);

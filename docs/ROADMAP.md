@@ -1,6 +1,8 @@
 # Roadmap do Cobre Server
 
-## Estado atual
+As versões publicadas hoje estão em [Estado do ecossistema](ESTADO-ECOSSISTEMA.md).
+
+## Ponto de partida deste roadmap (histórico)
 
 - **Server 1.2.0 estável:** identidade Cobre ID, sessões, presença, pareamento, pedidos e revogação por Desktop; diagnóstico filtra telemetria recente Mobile/TV.
 - **Desktop 3.13.0:** anuncia presença local por mDNS quando o acesso remoto e o Cobre ID estão ativos. O anúncio não contém credenciais; os clientes ainda precisam de concessão e aprovação.
