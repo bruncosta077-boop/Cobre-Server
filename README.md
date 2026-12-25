@@ -4,7 +4,7 @@
 
   <h1>Cobre Server</h1>
   <p>Identidade, autorização e presença para o ecossistema Cobre</p>
-  <p><strong>Versão atual: 1.18.1</strong></p>
+  <p><strong>Versão do código: 1.18.1</strong></p>
 </div>
 
 Desenvolvimento principal: Bruno C S Moraes · Contribuição ao projeto: [@dilucas00](https://github.com/dilucas00).
@@ -17,6 +17,14 @@ Desenvolvimento principal: Bruno C S Moraes · Contribuição ao projeto: [@dilu
 - [Arquitetura](docs/ARQUITETURA.md) · [Compatibilidade](docs/COMPATIBILIDADE.md) · [Roadmap](docs/ROADMAP.md).
 
 O Server centraliza Cobre ID, dispositivos vinculados, consentimento, presença, Connect e diagnóstico. O Desktop ou Mobile entrega o áudio diretamente ao aparelho reprodutor; o Server não armazena nem retransmite mídia.
+
+## O que mudou na 1.18.1
+
+- **Memória:** com a janela fechada, o painel é liberado depois de dois minutos e o servidor continua ligado.
+- **Filas grandes:** a transferência aceita até 1.000 faixas; antes, cerca de 240 já derrubavam a conexão.
+- **Replay:** a noite de 31 de dezembro conta no ano certo.
+
+A lista completa está no [histórico de versões](CHANGELOG.md), e o que vem depois, no [roadmap](docs/ROADMAP.md).
 
 ## Ecossistema Cobre
 

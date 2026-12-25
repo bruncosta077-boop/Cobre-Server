@@ -5,6 +5,7 @@
 - A transferência da fila do celular aceita até 1.000 faixas. Antes, filas com mais de cerca de 240 faixas derrubavam a conexão.
 - Playlists e retomadas grandes da Coleção Cobre ID são aceitas no mesmo envio.
 - O Replay usa o ano do relógio do computador. O que tocava na noite de 31 de dezembro contava para o ano seguinte.
+- Com a janela fechada, o painel sai da memória depois de dois minutos e o servidor continua ligado. No teste, de 213 MB para 158 MB. O painel volta ao abrir pelo ícone da bandeja.
 - Dois cadastros simultâneos com o mesmo email mostram que a conta já existe, em vez de um erro interno.
 
 ## 1.18.0 — Compatibilidade entre aparelhos

@@ -51,6 +51,7 @@ function listen(server, port, host) {
   });
 }
 
+const panelReleaseDelay = 120_000;
 function createWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) { if (!mainWindow.isVisible()) mainWindow.show(); mainWindow.focus(); return; }
   const panelUrl = `http://127.0.0.1:${dashboardPort}/`;
@@ -70,7 +71,15 @@ function createWindow() {
   mainWindow.on('close', (event) => {
     if (!quitting && tray) { event.preventDefault(); mainWindow?.hide(); }
   });
-  mainWindow.on('closed', () => { mainWindow = null; });
+  // Na bandeja, o servidor segue ligado sem o painel: depois de dois minutos a janela é liberada e reabre sob demanda.
+  const panel = mainWindow;
+  let release;
+  panel.on('hide', () => {
+    clearTimeout(release);
+    release = setTimeout(() => { if (!quitting && tray && !panel.isDestroyed() && !panel.isVisible()) panel.destroy(); }, panelReleaseDelay);
+  });
+  panel.on('show', () => clearTimeout(release));
+  panel.on('closed', () => { clearTimeout(release); if (mainWindow === panel) mainWindow = null; });
   mainWindow.loadURL(panelUrl);
 }
 

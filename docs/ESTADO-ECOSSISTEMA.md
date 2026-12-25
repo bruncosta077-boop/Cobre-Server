@@ -1,13 +1,13 @@
 # Estado do ecossistema Cobre
 
-Atualizado em 2026-12-25. As versões abaixo foram conferidas nas Releases do GitHub. Publicação não substitui validação em cada aparelho.
+Atualizado em 2026-12-25. A tabela separa a versão do código da última Release publicada no GitHub, conferida nessa data. Publicação não substitui validação em cada aparelho.
 
-| Aplicativo | Versão publicada | Papel no ecossistema | Situação |
-| --- | --- | --- | --- |
-| [Cobre Desktop](https://github.com/bruncosta077-boop/Cobre/releases/tag/cobre-desktop-v3.45.0) | 3.45.0 estável | Biblioteca local, reprodução e origem direta do áudio; pode exibir e controlar aparelhos autorizados. | Importa e exporta playlists M3U8 e corrige a atualização de instalações descompactadas. A interface foi exercitada em Linux; no Windows, passaram a compilação e os testes do CI. |
-| [Cobre Mobile](https://github.com/bruncosta077-boop/Cobre-Mobile/releases/tag/mobile-v0.82.1) | 0.82.1 estável | Player Android para bibliotecas do celular/Desktop e controle de aparelhos da conta. | APK e AAB assinados disponíveis. Ordenação em pt-BR; CI passou em testes e verificações de assinatura. |
-| [Cobre Server](https://github.com/bruncosta077-boop/Cobre-Server/releases/tag/v1.18.1) | 1.18.1 estável | Cobre ID, autorização, presença, Connect e diagnóstico. | Release Windows publicada. Aceita filas de até 1.000 faixas. Compatibilidade anuncia API e recursos em /v1/hello; mídia continua fora do Server. |
-| [Cobre TV](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.48.0-rc.1) | 0.48.0-rc.1 pré-lançamento | Player de TV com controle remoto, biblioteca do Desktop ou Mobile e telas visuais. | APK publicado após testes unitários, lint e compilação no CI. A Release é assinada com chave de depuração do CI e pode não atualizar por cima do app instalado na TV; não desinstale para preservar dados. Nenhuma instalação 0.48 foi feita no aparelho. |
+| Aplicativo | Código | Última Release | Papel no ecossistema | Situação |
+| --- | --- | --- | --- | --- |
+| [Cobre Desktop](https://github.com/bruncosta077-boop/Cobre/releases) | 3.45.0 | 3.44.1 | Biblioteca local, reprodução e origem direta do áudio; pode exibir e controlar aparelhos autorizados. | A 3.45.0 aguarda publicação: letras, metadados, playlists M3U8 e menor uso de memória. A interface foi exercitada em Linux; no Windows, a verificação é a do CI. |
+| [Cobre Mobile](https://github.com/bruncosta077-boop/Cobre-Mobile/releases) | 0.82.1 | 0.82.0 | Player Android para bibliotecas do celular/Desktop e controle de aparelhos da conta. | A 0.82.1 aguarda publicação: letras das tags e do Desktop, ordenação em pt-BR e memória devolvida em segundo plano. Não conferida em aparelho físico. |
+| [Cobre Server](https://github.com/bruncosta077-boop/Cobre-Server/releases) | 1.18.1 | 1.18.0 | Cobre ID, autorização, presença, Connect e diagnóstico. | A 1.18.1 aguarda publicação: filas de até 1.000 faixas e painel liberado da memória. A mídia continua fora do Server. |
+| [Cobre TV](https://github.com/bruncosta077-boop/Cobre-TV/releases/tag/v0.48.0-rc.1) | 0.48.0-rc.1 | 0.48.0-rc.1 | Player de TV com controle remoto, biblioteca do Desktop ou Mobile e telas visuais. | APK publicado após testes unitários, lint e compilação no CI. A Release é assinada com chave de depuração do CI e pode não atualizar por cima do app instalado na TV; não desinstale para preservar dados. Nenhuma instalação 0.48 foi feita no aparelho. |
 
 ## Como os aplicativos se conectam
 
@@ -20,7 +20,7 @@ Atualizado em 2026-12-25. As versões abaixo foram conferidas nas Releases do Gi
 
 Os quatro repositórios usam o mesmo aviso de código proprietário, conforme a decisão do projeto. Os componentes de terceiros mantêm suas próprias licenças; no caso da TV, a relação está em THIRD-PARTY-LICENSES.md. Os READMEs e changelogs apontam para os respectivos arquivos LICENSE.
 
-As versões Mobile e TV são pré-lançamento apenas quando o sufixo rc, beta ou alpha aparece na release. Desktop 3.45.0, Mobile 0.82.1 e Server 1.18.1 não são marcados como pré-lançamento no GitHub. A TV 0.48.0-rc.1 segue como RC.
+Uma versão é pré-lançamento apenas quando o sufixo rc, beta ou alpha aparece na release. As versões atuais de Desktop, Mobile e Server são estáveis; a TV 0.48.0-rc.1 segue como RC.
 
 ## Preservação de dados
 
